@@ -284,7 +284,7 @@ input:focus{border-color:rgba(79,140,255,.6); background:rgba(79,140,255,.08); b
 var CFG = { owner:"15319404625", repo:"click-king", branch:"main", path:"data/leaderboard.json", minFlushMs:7000, keepBatches:8 };
 var ENC_KEY = "V2pKc01HRklWbWxZTTBKb1pFWTRlRTFWVGs5V1JYQklWVVpGZDJSWVdqTlRiR014VkZaV1dGWlhWa2xZTWpFMFZHNWpNbGx0UmxWWlZrRXpWakZTUWxaNldqRldTRW8wWkRGYWQyRXpSbkpOYmxFMVpHdHNlbGRZVlhoa01IUlpaV3BPY2xKR2F6TlJWa1pFVlRCR1dsTnJaRlpWTW5CVVVtMXdTUT09";
 var TOKEN = atob(atob(atob(ENC_KEY)));
-var BUILD = "20261128-2155";
+var BUILD = "20261128-2300";
 
 var LS = {
   users:"ckk.users.v1", session:"ckk.session.v1",
@@ -331,12 +331,6 @@ function normName(n){
   try{ if(t.normalize) t=t.normalize("NFKC"); }catch(e){}
   return t;
 }
-function sha256Hex(str){
-  if(!cryptoReady()) return Promise.reject(new Error("当前环境不支持加密"));
-  return window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)).then(function(buf){
-    return Array.prototype.map.call(new Uint8Array(buf), function(b){ return b.toString(16).padStart(2,"0"); }).join("");
-  });
-}
 function weakHash(src){
   var h1=0x811c9dc5,h2=0x01000193,i,c;
   for(i=0;i<src.length;i++){
@@ -345,6 +339,12 @@ function weakHash(src){
     h2=((h2+c*31)>>>0);
   }
   return "w"+h1.toString(16)+h2.toString(16)+"_"+src.length;
+}
+function sha256Hex(str){
+  if(!cryptoReady()) return Promise.reject(new Error("当前环境不支持加密"));
+  return window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)).then(function(buf){
+    return Array.prototype.map.call(new Uint8Array(buf), function(b){ return b.toString(16).padStart(2,"0"); }).join("");
+  });
 }
 function randomBytes(n){
   var a=new Uint8Array(n), i;
@@ -374,7 +374,244 @@ function nameTag(name){
   return sha256Hex("ckk-name-tag-v1|"+normName(name).toLowerCase());
 }
 
-/* ---------------- cloud accounts ---------------- */
+/* ---------------- base64 ---------------- */
+function b64ToUtf8(b64){
+  var bin=atob(String(b64).replace(/[\r\n\s]/g,""));
+  var bytes=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  return new TextDecoder("utf-8").decode(bytes);
+}
+function utf8ToB64(str){
+  var bytes=new TextEncoder().encode(str), bin="", i;
+  for(i=0;i<bytes.length;i++) bin+=String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+/* ---------------- paint ---------------- */
+function cloudReady(){ return !!(CFG.owner && CFG.repo); }
+
+function paintCloud(){
+  var chip=$("#cloudChip"), txt=$("#cloudText");
+  chip.classList.remove("on","bad");
+  if(S.cloud==="error"){
+    txt.textContent="云端异常"; chip.classList.add("bad");
+    chip.title="写入失败，会自动重试";
+  }else{
+    txt.textContent="云端存档"; chip.classList.add("on");
+    chip.title="数据保存在 GitHub 仓库 "+CFG.owner+"/"+CFG.repo;
+  }
+}
+
+function paintUser(){
+  var el=$("#userChip");
+  el.textContent="";
+  if(!S.user){
+    var b=document.createElement("button");
+    b.type="button"; b.className="btn primary"; b.textContent="登录 / 注册";
+    b.addEventListener("click",function(){ openAuth(); });
+    el.appendChild(b);
+    $("#hint").innerHTML="登录后开始计分，长按连点也算。";
+    return;
+  }
+  var wrap=document.createElement("div"); wrap.className="ucard";
+  var av=document.createElement("div"); av.className="avatarbig"; av.textContent=String(S.user.name).slice(0,1).toUpperCase();
+  var nm=document.createElement("div"); nm.className="uname"; nm.textContent=S.user.name;
+  var out=document.createElement("button"); out.type="button"; out.className="link"; out.textContent="退出";
+  out.addEventListener("click",logout);
+  wrap.appendChild(av); wrap.appendChild(nm); wrap.appendChild(out);
+  el.appendChild(wrap);
+  $("#hint").innerHTML="按 <b>空格</b> 或点击圆形按钮 · 连点越快 CPS 越高";
+}
+
+function paintScore(bump){
+  var el=$("#score");
+  el.textContent=fmt(S.score);
+  if(bump){ el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
+  $("#session").textContent=fmt(S.session);
+  $("#best").textContent=S.bestCps.toFixed(1);
+  $("#rank").textContent=rankText();
+}
+
+function playersSorted(){
+  var arr;
+  if(S.remote && Array.isArray(S.remote.players) && S.remote.players.length){
+    arr=S.remote.players.map(function(p){
+      var c=p.clicks||0;
+      if(S.user && p.id===S.user.id) c=Math.max(c, S.score);
+      return { id:p.id, name:p.name, clicks:c };
+    });
+  }else{
+    arr=store.get(LS.users,[]).map(function(u){
+      var c=store.get(LS.score(u.id),0)||0;
+      if(S.user && u.id===S.user.id) c=Math.max(c, S.score);
+      return { id:u.id, name:u.name, clicks:c };
+    });
+  }
+  return arr.sort(function(a,b){ return b.clicks-a.clicks; });
+}
+
+function rankText(list){
+  if(!S.user) return "—";
+  var arr=list||playersSorted();
+  for(var i=0;i<arr.length;i++){ if(arr[i].id===S.user.id) return "#"+(i+1); }
+  return "—";
+}
+
+function paintBoard(){
+  var all=playersSorted();
+  var top=all.slice(0,50);
+  var list=$("#boardList");
+  list.textContent="";
+
+  if(!top.length){
+    var e=document.createElement("div"); e.className="empty";
+    e.innerHTML="还没有人上榜<br><span>登录并开始点击，你就是第一名</span>";
+    list.appendChild(e);
+  }
+
+  top.forEach(function(p,idx){
+    var row=document.createElement("div");
+    row.className="brow";
+    if(S.user && p.id===S.user.id) row.classList.add("me");
+    if(idx===0) row.classList.add("gold");
+
+    var rk=document.createElement("div");
+    rk.className="rank"+(idx<3?" r"+(idx+1):"");
+    rk.textContent=String(idx+1);
+    row.appendChild(rk);
+
+    var av=document.createElement("div"); av.className="avatar";
+    av.textContent=String(p.name||"?").slice(0,1).toUpperCase();
+    row.appendChild(av);
+
+    var nm=document.createElement("div"); nm.className="bname";
+    var t=document.createElement("span"); t.textContent=p.name||"匿名";
+    nm.appendChild(t);
+    if(S.user && p.id===S.user.id){
+      var tag=document.createElement("span"); tag.className="me-tag"; tag.textContent="你";
+      nm.appendChild(tag);
+    }
+    row.appendChild(nm);
+
+    var ck=document.createElement("div"); ck.className="bclicks"; ck.textContent=fmt(p.clicks);
+    row.appendChild(ck);
+
+    list.appendChild(row);
+  });
+
+  var src=S.remote?"云端数据":"本地数据";
+  $("#boardMeta").textContent=src+" · 共 "+all.length+" 位玩家";
+  $("#rank").textContent=rankText(all);
+}
+
+function paintSync(){
+  var n=S.pending.length;
+  var el=$("#sync");
+  if(!S.user){ el.textContent="登录后开始记录点击"; return; }
+  if(!cloudReady() || !S.token){
+    el.textContent=n? ("本机待上传 "+n+" 次点击 · 连接云端后自动存档") : "点击记录保存在本机";
+    return;
+  }
+  el.textContent=n? ("待存档 "+n+" 次点击 · 约 "+Math.ceil(S.cfg.minFlushMs/1000)+" 秒内提交") : "点击已全部存档";
+}
+
+/* ---------------- click ---------------- */
+var audioCtx=null, lastBeep=0;
+function beep(){
+  if(!S.sound) return;
+  var now=Date.now();
+  if(now-lastBeep<45) return;
+  lastBeep=now;
+  try{
+    if(!audioCtx){
+      var AC=window.AudioContext||window.webkitAudioContext;
+      if(!AC) return;
+      audioCtx=new AC();
+    }
+    if(audioCtx.state==="suspended") audioCtx.resume();
+    var osc=audioCtx.createOscillator(), g=audioCtx.createGain();
+    osc.type="sine";
+    osc.frequency.value=760+Math.random()*260;
+    g.gain.setValueAtTime(0.045,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+0.045);
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime+0.05);
+  }catch(e){}
+}
+
+var sparkCount=0;
+function spark(x,y){
+  if(sparkCount>26) return;
+  sparkCount++;
+  var game=$(".game");
+  var pt=document.createElement("span");
+  pt.className="pt";
+  pt.textContent="+1";
+  pt.style.left=x+"px";
+  pt.style.top=y+"px";
+  pt.style.color="hsl("+(195+Math.random()*80)+",100%,78%)";
+  pt.addEventListener("animationend",function(){
+    sparkCount--;
+    if(pt.parentNode) pt.parentNode.removeChild(pt);
+  });
+  game.appendChild(pt);
+}
+
+function tap(ev){
+  if(!S.user){ openAuth(); return; }
+  var now=performance.now();
+  if(now-S.lastTap<4) return;
+  S.lastTap=now;
+
+  S.score++; S.session++;
+  S.pending.push(Date.now());
+  S.taps.push(now);
+  if(S.taps.length>500) S.taps.splice(0,S.taps.length-500);
+
+  var rect=$(".game").getBoundingClientRect();
+  var x,y;
+  if(ev && typeof ev.clientX==="number" && ev.clientX!==0){
+    x=ev.clientX-rect.left+(Math.random()*40-20);
+    y=ev.clientY-rect.top+(Math.random()*20-10);
+  }else{
+    var br=$("#bigBtn").getBoundingClientRect();
+    x=br.left-rect.left+br.width/2+(Math.random()*60-30);
+    y=br.top-rect.top+br.height/2;
+  }
+  spark(x,y);
+  beep();
+  paintScore(true);
+  paintSync();
+  saveScoreSoon();
+}
+
+function saveScoreSoon(){
+  if(S.saveTimer) return;
+  S.saveTimer=setTimeout(function(){
+    S.saveTimer=0;
+    if(S.user) store.set(LS.score(S.user.id), S.score);
+  },700);
+}
+
+/* ---------------- account ---------------- */
+var authTab="login";
+
+function openAuth(){
+  var m=$("#authModal");
+  m.classList.add("show");
+  $("#authErr").textContent="";
+  $("#authErr").className="err";
+  setTimeout(function(){ $("#fName").focus(); },80);
+}
+function closeModal(id){ $("#"+id).classList.remove("show"); }
+
+function setAuthTab(t){
+  authTab=t;
+  $$("#authModal .tab").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-tab")===t); });
+  $("#authSubmit").textContent = t==="login"?"登录":"注册并登录";
+  $("#authErr").textContent="";
+}
+
 function readUsers(){
   return ghReadPath("data/users.json", { version:2, updated:"", users:[] }).then(function(r){
     if(!Array.isArray(r.doc.users)) r.doc.users=[];
@@ -382,7 +619,7 @@ function readUsers(){
   });
 }
 
-function writeCloudUser(tag,uid,name,pass){
+function writeCloudRecord(tag,uid,name,pass){
   var salt=randomBytes(16), iv=randomBytes(12);
   return deriveUserKey(pass,salt).then(function(key){
     return window.crypto.subtle.encrypt({ name:"AES-GCM", iv:iv }, key,
@@ -393,8 +630,8 @@ function writeCloudUser(tag,uid,name,pass){
     function run(){
       attempt++;
       return readUsers().then(function(r){
-        var has=r.doc.users.some(function(u){ return u.tag===tag; });
-        if(has) throw { code:"dup" };
+        var dup=r.doc.users.some(function(u){ return u.tag===tag; });
+        if(dup) throw { code:"dup" };
         r.doc.users.push(rec);
         r.doc.version=2;
         r.doc.updated=new Date().toISOString();
@@ -414,26 +651,28 @@ function registerCloud(name,pass){
   var norm=normName(name);
   var uid="u"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
   return nameTag(norm).then(function(tag){
-    return writeCloudUser(tag,uid,norm,pass);
+    return writeCloudRecord(tag,uid,norm,pass);
   });
 }
 
+var CK_LEGACY_SALT="ckk-salt-v1";
 function legacyHashPair(name,pass){
-  var src=normName(name).toLowerCase()+"|"+pass+"|ckk-salt-v1";
+  var src=normName(name).toLowerCase()+"|"+pass+"|"+CK_LEGACY_SALT;
   return sha256Hex(src).then(function(h){
     return { strong:"s"+h, weak:weakHash(src) };
   });
 }
 
+/* 旧版本只在 localStorage 里存过账号：登录失败时自动迁移到云端，ID 与分数保留 */
 function migrateLocal(tag,name,pass){
   var locals=store.get(LS.users,[]), found=null, i;
   for(i=0;i<locals.length;i++){
-    if(normName(locals[i].name).toLowerCase()===normName(name).toLowerCase()){ found=locals[i]; break; }
+    if(normName(locals[i].name||"").toLowerCase()===normName(name).toLowerCase()){ found=locals[i]; break; }
   }
   if(!found) throw { code:"needreg" };
   return legacyHashPair(found.name,pass).then(function(pair){
     if(found.hash!==pair.strong && found.hash!==pair.weak) throw { code:"badpass" };
-    return writeCloudUser(tag,found.id,found.name,pass).then(function(){
+    return writeCloudRecord(tag,found.id,found.name,pass).then(function(){
       return { id:found.id, name:found.name, migrated:true };
     });
   });
@@ -444,21 +683,8 @@ function loginCloud(name,pass){
     return readUsers().then(function(r){
       var rec=null, i;
       for(i=0;i<r.doc.users.length;i++){ if(r.doc.users[i].tag===tag){ rec=r.doc.users[i]; break; } }
-
       if(!rec) return migrateLocal(tag,name,pass);
-
-      // v3 旧格式（只有 sha256 哈希，没有密文）：校验后升级为加密记录
-      if(!rec.salt && rec.hash){
-        return legacyHashPair(rec.name||name,pass).then(function(pair){
-          if(rec.hash!==pair.strong && rec.hash!==pair.weak) throw { code:"badpass" };
-          var id=rec.id||("u"+Date.now().toString(36));
-          return rewriteRecord(rec,id,rec.name||normName(name),pass).then(function(){
-            return { id:id, name:rec.name||normName(name), migrated:true };
-          });
-        });
-      }
-
-      if(!rec.salt || !rec.iv || !rec.data) throw { code:"badrecord" };
+      if(!rec.salt || !rec.iv || !rec.data) throw { code:"badpass" };
       return deriveUserKey(pass, b64ToBytes(rec.salt)).then(function(key){
         return window.crypto.subtle.decrypt({ name:"AES-GCM", iv:b64ToBytes(rec.iv) }, key, b64ToBytes(rec.data));
       }).then(function(pt){
@@ -467,48 +693,6 @@ function loginCloud(name,pass){
       },function(){ throw { code:"badpass" }; });
     });
   });
-}
-
-function rewriteRecord(rec,uid,name,pass){
-  var salt=randomBytes(16), iv=randomBytes(12), attempt=0;
-  return deriveUserKey(pass,salt).then(function(key){
-    return window.crypto.subtle.encrypt({ name:"AES-GCM", iv:iv }, key,
-      new TextEncoder().encode(JSON.stringify({ id:uid, name:name, created:rec.created||Date.now() })));
-  }).then(function(ct){
-    var fresh={ tag:rec.tag, salt:bytesToB64(salt), iv:bytesToB64(iv), data:bytesToB64(new Uint8Array(ct)), created:rec.created||Date.now() };
-    function run(){
-      attempt++;
-      return readUsers().then(function(r){
-        var idx=-1, i;
-        for(i=0;i<r.doc.users.length;i++){ if(r.doc.users[i].tag===fresh.tag){ idx=i; break; } }
-        if(idx<0) throw { code:"needreg" };
-        r.doc.users[idx]=fresh;
-        r.doc.version=2;
-        r.doc.updated=new Date().toISOString();
-        return ghWritePath("data/users.json", r.doc, r.sha, "升级账号记录").then(function(){
-          return { id:uid, name:name };
-        },function(e){
-          if(e && e.status===409 && attempt<3) return run();
-          throw e;
-        });
-      });
-    }
-    return run();
-  });
-}
-
-function checkBuild(){
-  return ghReadPath("data/build.json", {}).then(function(r){
-    var v=r.doc && r.doc.build;
-    if(!v || v===BUILD) return;
-    var key="ckk.forced."+v;
-    try{
-      if(sessionStorage.getItem(key)) return;
-      sessionStorage.setItem(key,"1");
-    }catch(e){}
-    var url=location.origin+location.pathname+"?v="+encodeURIComponent(v);
-    location.replace(url);
-  }).catch(function(){});
 }
 
 function submitAuth(){
@@ -543,14 +727,13 @@ function submitAuth(){
     var fresh = (authTab==="reg");
     doLogin(u);
     setAuthTab("login");
-    if(u.migrated) toast("已把本机账号升级到云端，其他设备现在可以登录了");
-    else toast((fresh?"注册成功，欢迎 ":"欢迎回来，")+u.name);
+    toast((fresh?"注册成功，欢迎 ":"欢迎回来，")+u.name);
   }).catch(function(e){
     done();
     if(e && e.code==="dup"){ errEl.textContent="这个账号名已被注册，直接登录"; return; }
     if(e && e.code==="needreg"){ errEl.textContent="云端账号库里没有这个账号，先注册"; return; }
     if(e && e.code==="badpass"){ errEl.textContent="密码不对"; return; }
-    if(e && e.code==="badrecord"){ errEl.textContent="这个账号记录损坏，请重新注册"; return; }
+    if(e && e.code==="legacy"){ errEl.textContent="这个账号是旧格式，需要重新注册"; return; }
     errEl.textContent="云端账号库连接失败："+((e&&e.message)?e.message:"网络错误")+"，稍后重试";
   });
 }
@@ -779,6 +962,19 @@ function paintSound(){
   $("#soundChip").textContent = S.sound? "🔊 音效" : "🔇 静音";
 }
 
+/* ---------------- build 自更新 ---------------- */
+function checkBuild(){
+  ghReadPath("data/build.json", {}).then(function(r){
+    var b=(r.doc && r.doc.build) || "";
+    if(!b || b===BUILD) return;
+    try{
+      if(sessionStorage.getItem("ckk.build.rel")===b) return;
+      sessionStorage.setItem("ckk.build.rel", b);
+    }catch(e){}
+    location.replace(location.pathname+"?v="+encodeURIComponent(b)+location.hash);
+  }).catch(function(){});
+}
+
 /* ---------------- boot ---------------- */
 function boot(){
   S.token=TOKEN;
@@ -822,7 +1018,7 @@ function boot(){
 
   paintCloud(); paintSync();
   refreshBoard();
-  setTimeout(function(){ checkBuild(); }, 500);
+  setTimeout(checkBuild, 400);
 }
 
 boot();
