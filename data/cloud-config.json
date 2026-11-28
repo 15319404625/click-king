@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "updated": "2026-11-28T13:12:30.241Z",
+  "note": "云存档加密配置：写入令牌以 AES-GCM 密文存放，口令不在仓库内",
+  "kdf": {
+    "name": "PBKDF2",
+    "hash": "SHA-256",
+    "iterations": 310000,
+    "salt": "jQQgcBbSlOvpDnHY3w98pw=="
+  },
+  "cipher": {
+    "name": "AES-GCM",
+    "iv": "H8LmaBESqXyvWWZ+",
+    "data": "WxeyTXiyv3YkPaD5Tlr4z77ITdPZxCsm/woNETyuAXb1aU46bj3iztzFnfnpBiU0B7J8/clWSrnxLEvz2uCwBzN1M6UPV2jKcECvsPmt3opZcixnQFxX6TumCRtpPrQ7zirQfS8gX7xfXmkc+w1sTvG46MhWg+emowKUo8cpGF7VlIuN0IgN3MslSYJDCAz6roS8En8Ez2hqsKMGcA=="
+  }
+}

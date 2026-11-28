@@ -182,6 +182,10 @@ input::placeholder{color:#5f6c8e}
 input:focus{border-color:rgba(79,140,255,.6); background:rgba(79,140,255,.08); box-shadow:0 0 0 3px rgba(79,140,255,.12)}
 .err{min-height:16px; margin:10px 0 4px; font-size:12px; color:#ff8f8f}
 .err.ok{color:#6fe8b4}
+.sec{border-top:1px solid var(--line); margin-top:14px; padding-top:12px}
+.sec h4{margin:0 0 6px; font-size:12.5px; color:#c9d6f2; letter-spacing:.3px; font-weight:700}
+.sec:first-of-type{border-top:none; margin-top:0; padding-top:0}
+.st-line{font-size:11.5px; color:var(--dim); margin:4px 0 2px; line-height:1.7}
 .desc{font-size:11.5px; color:var(--dim); line-height:1.75; margin:0 0 4px}
 .fine{font-size:10.5px; color:#61709a; line-height:1.7; margin:14px 0 0}
 .row-btns{display:flex; gap:9px; margin-top:14px}
@@ -277,21 +281,33 @@ input:focus{border-color:rgba(79,140,255,.6); background:rgba(79,140,255,.08); b
       <h3>云端存档设置</h3>
       <button type="button" class="x" data-close="setModal">×</button>
     </div>
-    <p class="desc">连接你自己的 GitHub 仓库后，点击会以提交形式存档，排行榜跨设备共享。令牌只保存在本机浏览器，不写进仓库文件。</p>
-    <label for="gRepo">仓库（用户名/仓库名）</label>
-    <input id="gRepo" placeholder="例如 yourname/click-king">
-    <label for="gBranch">分支</label>
-    <input id="gBranch" placeholder="main">
-    <label for="gPath">数据文件路径</label>
-    <input id="gPath" placeholder="data/leaderboard.json">
-    <label for="gToken">GitHub 令牌</label>
-    <input id="gToken" type="password" placeholder="github_pat_… 或 ghp_…">
-    <p class="err" id="setMsg"></p>
-    <div class="row-btns">
-      <button type="button" class="btn ghost" id="btnTest">测试连接</button>
-      <button type="button" class="btn primary" id="btnSaveSet">保存</button>
+    <div class="sec">
+      <h4>云存档 · 加密配置</h4>
+      <p class="st-line" id="lockState">正在读取…</p>
+      <label for="gPass">云存档口令</label>
+      <input id="gPass" type="password" autocomplete="off" placeholder="输入口令后自动解出写入令牌">
+      <div class="row-btns" style="margin-top:10px">
+        <button type="button" class="btn ghost" id="btnUnlock">解 锁</button>
+        <button type="button" class="btn ghost" id="btnLock">锁 定</button>
+      </div>
     </div>
-    <p class="fine">令牌权限：Fine-grained token，仅勾选该仓库的 Contents: Read and write；有效期建议 90 天。</p>
+    <div class="sec">
+      <h4>手动配置（备用）</h4>
+      <p class="desc">没有口令时，也可以直接填仓库和令牌，只在本机生效。</p>
+      <label for="gRepo">仓库（用户名/仓库名）</label>
+      <input id="gRepo" placeholder="例如 yourname/click-king">
+      <label for="gBranch">分支</label>
+      <input id="gBranch" placeholder="main">
+      <label for="gPath">数据文件路径</label>
+      <input id="gPath" placeholder="data/leaderboard.json">
+      <label for="gToken">GitHub 令牌</label>
+      <input id="gToken" type="password" placeholder="github_pat_… 或 ghp_…">
+      <p class="err" id="setMsg"></p>
+      <div class="row-btns">
+        <button type="button" class="btn ghost" id="btnTest">测试连接</button>
+        <button type="button" class="btn primary" id="btnSaveSet">保存</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -302,10 +318,11 @@ input:focus{border-color:rgba(79,140,255,.6); background:rgba(79,140,255,.08); b
 "use strict";
 
 var CFG = { owner:"15319404625", repo:"click-king", branch:"main", path:"data/leaderboard.json", minFlushMs:9000, keepBatches:8 };
+var CLOUD_CFG_PATH = "data/cloud-config.json";
 
 var LS = {
   users:"ckk.users.v1", session:"ckk.session.v1",
-  cfg:"ckk.cfg.v1", token:"ckk.token.v1", sound:"ckk.sound.v1",
+  cfg:"ckk.cfg.v1", token:"ckk.token.v1", pass:"ckk.pass.v1", sound:"ckk.sound.v1",
   score:function(id){ return "ckk.score." + id; }
 };
 
@@ -319,6 +336,7 @@ var S = {
   user:null, score:0, session:0, bestCps:0,
   pending:[], taps:[], lastTap:0, lastFlush:0, busy:false,
   remote:null, cloud:"noconf", token:null, cfg:Object.assign({},CFG),
+  cloudCfg:null, locked:false, unlocking:false,
   sound:true, saveTimer:0
 };
 
@@ -372,13 +390,97 @@ function utf8ToB64(str){
   return btoa(bin);
 }
 
+function b64ToBytes(b64){
+  var bin=atob(String(b64).replace(/[\r\n\s]/g,""));
+  var a=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i);
+  return a;
+}
+
+function cryptoReady(){
+  return !!(window.crypto && window.crypto.subtle && window.TextEncoder && window.TextDecoder);
+}
+
+function unlockWith(pass){
+  if(!S.cloudCfg) return Promise.reject(new Error("还没有读到加密配置"));
+  if(!cryptoReady()) return Promise.reject(new Error("当前环境不能解密，请用 https 地址打开"));
+  var kdf=S.cloudCfg.kdf||{}, cip=S.cloudCfg.cipher||{};
+  var salt=b64ToBytes(kdf.salt), iv=b64ToBytes(cip.iv), data=b64ToBytes(cip.data);
+  var iter=Number(kdf.iterations)||310000;
+  return window.crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"])
+    .then(function(base){
+      return window.crypto.subtle.deriveKey({ name:"PBKDF2", salt:salt, iterations:iter, hash:"SHA-256" },
+        base, { name:"AES-GCM", length:256 }, false, ["decrypt"]);
+    })
+    .then(function(key){
+      return window.crypto.subtle.decrypt({ name:"AES-GCM", iv:iv }, key, data);
+    })
+    .then(function(pt){
+      var obj=JSON.parse(new TextDecoder().decode(pt));
+      if(!obj || !obj.token) throw new Error("配置内容不完整");
+      if(obj.owner) S.cfg.owner=obj.owner;
+      if(obj.repo) S.cfg.repo=obj.repo;
+      if(obj.branch) S.cfg.branch=obj.branch;
+      if(obj.path) S.cfg.path=obj.path;
+      S.token=obj.token;
+      S.locked=false;
+      store.set(LS.cfg, S.cfg);
+      store.set(LS.token, S.token);
+      store.set(LS.pass, pass);
+      return true;
+    },function(){
+      throw new Error("口令不对，或配置已损坏");
+    });
+}
+
+function loadCloudCfg(){
+  if(!window.fetch || !cloudReady()) return Promise.resolve(false);
+  var o=CFG.owner, r=CFG.repo, b=CFG.branch;
+  var u1="https://raw.githubusercontent.com/"+o+"/"+r+"/"+b+"/"+CLOUD_CFG_PATH+"?t="+Date.now();
+  var u2="https://cdn.jsdelivr.net/gh/"+o+"/"+r+"@"+b+"/"+CLOUD_CFG_PATH;
+  return fetchJson(u1).catch(function(){ return fetchJson(u2); }).then(function(doc){
+    if(!doc || !doc.cipher || !doc.kdf) return false;
+    S.cloudCfg=doc;
+    if(S.token){ S.locked=false; return true; }
+    var pass=store.get(LS.pass,null);
+    if(!pass){ S.locked=true; return true; }
+    return unlockWith(pass).then(function(){
+      return true;
+    },function(){
+      store.del(LS.pass);
+      S.token=null;
+      S.locked=true;
+      return true;
+    });
+  }).catch(function(){ return false; });
+}
+
+function lockCloud(){
+  store.del(LS.pass);
+  S.token=null;
+  S.locked=true;
+  store.del(LS.token);
+  paintCloud(); paintSync(); paintLockState();
+  toast("云存档已锁定");
+}
+
+function paintLockState(){
+  var el=$("#lockState"); if(!el) return;
+  if(!S.cloudCfg){ el.textContent="没有读到加密配置（data/cloud-config.json）"; return; }
+  if(S.locked){ el.textContent="已读到密文配置 · 当前锁定，输入口令解锁"; return; }
+  el.textContent="已解锁 · "+S.cfg.owner+"/"+S.cfg.repo;
+}
+
 /* ---------------- paint ---------------- */
 function cloudReady(){ return !!(S.cfg.owner && S.cfg.repo); }
 
 function paintCloud(){
   var chip=$("#cloudChip"), txt=$("#cloudText");
   chip.classList.remove("on","bad");
-  if(!cloudReady()){
+  if(S.locked){
+    txt.textContent="云存档已锁定"; chip.classList.add("bad");
+    chip.title="云存档是加密的，输入口令解锁后即可写入";
+  }else if(!cloudReady()){
     txt.textContent="本地模式";
     chip.title="未配置云端仓库：点“设置”连接 GitHub";
   }else if(!S.token){
@@ -815,6 +917,8 @@ function openSettings(){
   $("#gToken").value = "";
   $("#gToken").placeholder = S.token? "已保存令牌（留空则不修改）" : "github_pat_… 或 ghp_…";
   $("#setMsg").className="err"; $("#setMsg").textContent="";
+  $("#gPass").value="";
+  paintLockState();
   $("#setModal").classList.add("show");
 }
 
@@ -900,13 +1004,34 @@ function bind(){
 
   $("#btnSettings").addEventListener("click", openSettings);
   $("#btnSaveSet").addEventListener("click", saveSettings);
+  $("#btnUnlock").addEventListener("click", function(){
+    var pass=$("#gPass").value;
+    var msg=$("#setMsg");
+    if(!pass){ msg.className="err"; msg.textContent="请先输入云存档口令"; return; }
+    if(!S.cloudCfg){ msg.className="err"; msg.textContent="没有读到加密配置，可改用下方手动配置"; return; }
+    msg.className="err"; msg.textContent="正在解密…";
+    unlockWith(pass).then(function(){
+      msg.className="err ok"; msg.textContent="解锁成功";
+      paintCloud(); paintSync(); paintLockState();
+      refreshBoard();
+      toast("云存档已解锁");
+    }).catch(function(e){
+      msg.className="err"; msg.textContent="解锁失败："+(e && e.message ? e.message : "口令不对");
+    });
+  });
+  $("#btnLock").addEventListener("click", lockCloud);
   $("#btnTest").addEventListener("click", testConn);
   $("#btnRefresh").addEventListener("click", function(){
     refreshBoard();
     if(S.pending.length) flush(true,"manual"); else toast("已刷新排行榜");
   });
   $("#cloudChip").addEventListener("click", function(){
-    if(!cloudReady() || !S.token) openSettings(); else refreshBoard().then(function(){ toast("云端已刷新"); });
+    if(S.locked || !cloudReady() || !S.token){
+      openSettings();
+      if(S.locked) setTimeout(function(){ var el=$("#gPass"); if(el) el.focus(); }, 120);
+    }else{
+      refreshBoard().then(function(){ toast("云端已刷新"); });
+    }
   });
   $("#soundChip").addEventListener("click", function(){
     S.sound=!S.sound;
@@ -961,7 +1086,11 @@ function boot(){
     if(document.hidden) flush(true,"hidden");
   });
 
-  refreshBoard();
+  paintLockState();
+  loadCloudCfg().catch(function(){ return false; }).then(function(){
+    paintCloud(); paintSync(); paintLockState();
+    refreshBoard();
+  });
 }
 
 boot();
