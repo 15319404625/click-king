@@ -284,7 +284,7 @@ input:focus{border-color:rgba(79,140,255,.6); background:rgba(79,140,255,.08); b
 var CFG = { owner:"15319404625", repo:"click-king", branch:"main", path:"data/leaderboard.json", minFlushMs:7000, keepBatches:8 };
 var ENC_KEY = "V2pKc01HRklWbWxZTTBKb1pFWTRlRTFWVGs5V1JYQklWVVpGZDJSWVdqTlRiR014VkZaV1dGWlhWa2xZTWpFMFZHNWpNbGx0UmxWWlZrRXpWakZTUWxaNldqRldTRW8wWkRGYWQyRXpSbkpOYmxFMVpHdHNlbGRZVlhoa01IUlpaV3BPY2xKR2F6TlJWa1pFVlRCR1dsTnJaRlpWTW5CVVVtMXdTUT09";
 var TOKEN = atob(atob(atob(ENC_KEY)));
-var BUILD = "20261128-2300";
+var BUILD = "20261128-2320";
 
 var LS = {
   users:"ckk.users.v1", session:"ckk.session.v1",
@@ -678,12 +678,33 @@ function migrateLocal(tag,name,pass){
   });
 }
 
+/* 云端账号库里没有，但排行榜上已经有这个老账号：允许用密码认领，ID 不变、分数保留 */
+function claimFromBoard(tag,name,pass){
+  return ghReadPath(CFG.path, { players:[] }).then(function(r){
+    var players=(r.doc && Array.isArray(r.doc.players))? r.doc.players : [];
+    var hit=null, i;
+    for(i=0;i<players.length;i++){
+      if(normName(players[i].name||"").toLowerCase()===normName(name).toLowerCase()){ hit=players[i]; break; }
+    }
+    if(!hit) throw { code:"needreg" };
+    var nm=hit.name||normName(name);
+    return writeCloudRecord(tag,hit.id,nm,pass).then(function(){
+      return { id:hit.id, name:nm, claimed:true };
+    });
+  });
+}
+
 function loginCloud(name,pass){
   return nameTag(name).then(function(tag){
     return readUsers().then(function(r){
       var rec=null, i;
       for(i=0;i<r.doc.users.length;i++){ if(r.doc.users[i].tag===tag){ rec=r.doc.users[i]; break; } }
-      if(!rec) return migrateLocal(tag,name,pass);
+      if(!rec){
+        return migrateLocal(tag,name,pass).catch(function(e){
+          if(e && e.code==="needreg") return claimFromBoard(tag,name,pass);
+          throw e;
+        });
+      }
       if(!rec.salt || !rec.iv || !rec.data) throw { code:"badpass" };
       return deriveUserKey(pass, b64ToBytes(rec.salt)).then(function(key){
         return window.crypto.subtle.decrypt({ name:"AES-GCM", iv:b64ToBytes(rec.iv) }, key, b64ToBytes(rec.data));
@@ -727,7 +748,7 @@ function submitAuth(){
     var fresh = (authTab==="reg");
     doLogin(u);
     setAuthTab("login");
-    toast((fresh?"注册成功，欢迎 ":"欢迎回来，")+u.name);
+    toast(u.claimed? ("已从排行榜恢复「"+u.name+"」的账号，分数保留") : ((fresh?"注册成功，欢迎 ":"欢迎回来，")+u.name));
   }).catch(function(e){
     done();
     if(e && e.code==="dup"){ errEl.textContent="这个账号名已被注册，直接登录"; return; }
