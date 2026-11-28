@@ -284,7 +284,7 @@ input:focus{border-color:rgba(79,140,255,.6); background:rgba(79,140,255,.08); b
 var CFG = { owner:"15319404625", repo:"click-king", branch:"main", path:"data/leaderboard.json", minFlushMs:7000, keepBatches:8 };
 var ENC_KEY = "V2pKc01HRklWbWxZTTBKb1pFWTRlRTFWVGs5V1JYQklWVVpGZDJSWVdqTlRiR014VkZaV1dGWlhWa2xZTWpFMFZHNWpNbGx0UmxWWlZrRXpWakZTUWxaNldqRldTRW8wWkRGYWQyRXpSbkpOYmxFMVpHdHNlbGRZVlhoa01IUlpaV3BPY2xKR2F6TlJWa1pFVlRCR1dsTnJaRlpWTW5CVVVtMXdTUT09";
 var TOKEN = atob(atob(atob(ENC_KEY)));
-var BUILD = "20261128-2330";
+var BUILD = "20261128-2350";
 
 var LS = {
   users:"ckk.users.v1", session:"ckk.session.v1",
@@ -390,15 +390,17 @@ function utf8ToB64(str){
 /* ---------------- paint ---------------- */
 function cloudReady(){ return !!(CFG.owner && CFG.repo); }
 
+var CKFAIL=0, CKERR="";
 function paintCloud(){
   var chip=$("#cloudChip"), txt=$("#cloudText");
   chip.classList.remove("on","bad");
   if(S.cloud==="error"){
-    txt.textContent="云端异常"; chip.classList.add("bad");
-    chip.title="写入失败，会自动重试";
+    txt.textContent = CKFAIL>=4 ? "云端异常" : "存档重试中";
+    if(CKFAIL>=4) chip.classList.add("bad");
+    chip.title = CKERR || "写入失败，会自动重试";
   }else{
     txt.textContent="云端存档"; chip.classList.add("on");
-    chip.title="数据保存在 GitHub 仓库 "+CFG.owner+"/"+CFG.repo;
+    chip.title="数据保存在 GitHub 仓库 "+CFG.owner+"/"+CFG.repo+" · 点击立即存档";
   }
 }
 
@@ -851,14 +853,13 @@ function pushBatch(batch,localBefore){
     return ghRead().then(function(cur){
       var p=mergeBatch(cur.doc, batch, localBefore);
       var msg="存档 "+S.user.name+" +"+batch.n+"（总计 "+p.clicks+"）";
-      return ghWrite(cur.doc, cur.sha, msg).then(function(){
-        return cur.doc;
-      },function(e){
-        if(e.status===409 && attempt<2) return run();
-        throw e;
-      });
-    },function(e){
-      if(e.status===409 && attempt<2) return run();
+      return ghWrite(cur.doc, cur.sha, msg).then(function(){ return cur.doc; });
+    }).catch(function(e){
+      var retriable = (!e || !e.status) || e.status===409 || e.status===429 || e.status===500 || e.status===502 || e.status===503 || e.status===504;
+      if(retriable && attempt<4){
+        var wait=200*attempt*attempt + Math.floor(Math.random()*300);
+        return new Promise(function(res){ setTimeout(res, wait); }).then(run);
+      }
       throw e;
     });
   }
@@ -880,14 +881,16 @@ function flush(force,reason){
     S.pending.splice(0,n);
     S.lastFlush=Date.now();
     S.remote=doc;
-    S.cloud="ready";
+    S.cloud="ready"; CKFAIL=0; CKERR="";
     paintCloud(); paintBoard(); paintSync();
     if(reason==="manual") toast("已存档 "+n+" 次点击");
     return true;
   }).catch(function(e){
+    CKFAIL++;
+    CKERR = (e && e.status) ? ("写入失败：HTTP "+e.status+(e.body?(" · "+String(e.body).slice(0,150)):"")) : ("写入失败："+((e&&e.message)||"网络错误"));
     S.cloud="error";
     paintCloud(); paintSync();
-    if(reason==="manual") toast("存档失败："+(e&&e.status?("HTTP "+e.status):"网络错误"), true);
+    if(reason==="manual") toast("存档失败，稍后自动重试："+(e&&e.status?("HTTP "+e.status):"网络错误"), true);
     return false;
   }).then(function(v){ S.busy=false; return v; });
 }
