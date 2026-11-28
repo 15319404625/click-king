@@ -578,10 +578,55 @@ function setAuthTab(t){
   $("#authErr").textContent="";
 }
 
+function readUsers(){
+  return ghReadPath("data/users.json", { version:1, updated:"", users:[] }).then(function(r){
+    if(!Array.isArray(r.doc.users)) r.doc.users=[];
+    return r;
+  });
+}
+
+function registerCloud(name,hash){
+  var uid="u"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  var attempt=0;
+  function run(){
+    attempt++;
+    return readUsers().then(function(r){
+      var dup=r.doc.users.some(function(u){ return String(u.name).toLowerCase()===name.toLowerCase(); });
+      if(dup) throw { code:"dup" };
+      var u={ id:uid, name:name, hash:hash, created:Date.now() };
+      r.doc.users.push(u);
+      r.doc.version=1;
+      r.doc.updated=new Date().toISOString();
+      store.set(LS.users, r.doc.users);
+      return ghWritePath("data/users.json", r.doc, r.sha, "注册账号 "+name).then(function(){
+        return u;
+      },function(e){
+        if(e && e.status===409 && attempt<3) return run();
+        throw e;
+      });
+    });
+  }
+  return run();
+}
+
+function loginCloud(name,hash){
+  return readUsers().then(function(r){
+    var found=null, i;
+    for(i=0;i<r.doc.users.length;i++){
+      if(String(r.doc.users[i].name).toLowerCase()===name.toLowerCase()){ found=r.doc.users[i]; break; }
+    }
+    if(!found) throw { code:"needreg" };
+    if(found.hash!==hash) throw { code:"badpass" };
+    store.set(LS.users, r.doc.users);
+    return { id:found.id, name:found.name };
+  });
+}
+
 function submitAuth(){
   var name=$("#fName").value.trim();
   var pass=$("#fPass").value;
   var errEl=$("#authErr");
+  var btn=$("#authSubmit");
   errEl.className="err";
   errEl.textContent="";
 
@@ -589,27 +634,29 @@ function submitAuth(){
   if(!/^[\u4e00-\u9fa5A-Za-z0-9_\-]+$/.test(name)){ errEl.textContent="账号名只能包含中文、字母、数字、下划线或短横线"; return; }
   if(pass.length<6){ errEl.textContent="密码至少 6 位"; return; }
 
-  var users=store.get(LS.users,[]);
+  btn.disabled=true;
+  btn.textContent = authTab==="reg" ? "正在云端注册…" : "正在验证…";
 
-  if(authTab==="reg"){
-    var dup=users.some(function(u){ return String(u.name).toLowerCase()===name.toLowerCase(); });
-    if(dup){ errEl.textContent="这个账号名已被注册"; return; }
-    hashPass(name,pass).then(function(h){
-      var u={ id:"u"+Date.now().toString(36)+Math.random().toString(36).slice(2,7), name:name, hash:h, created:Date.now() };
-      users.push(u);
-      store.set(LS.users,users);
-      doLogin(u);
-      toast("注册成功，欢迎 "+name);
-    });
-  }else{
-    var found=users.filter(function(u){ return String(u.name).toLowerCase()===name.toLowerCase(); })[0];
-    if(!found){ errEl.textContent="账号不存在，先注册一个"; return; }
-    hashPass(name,pass).then(function(h){
-      if(found.hash!==h){ errEl.textContent="密码不对"; return; }
-      doLogin(found);
-      toast("欢迎回来，"+found.name);
-    });
+  function done(){
+    btn.disabled=false;
+    btn.textContent = authTab==="reg" ? "注册并登录" : "登录";
   }
+
+  hashPass(name,pass).then(function(h){
+    return authTab==="reg" ? registerCloud(name,h) : loginCloud(name,h);
+  }).then(function(u){
+    done();
+    var fresh = (authTab==="reg");
+    doLogin(u);
+    setAuthTab("login");
+    toast((fresh?"注册成功，欢迎 ":"欢迎回来，")+u.name);
+  }).catch(function(e){
+    done();
+    if(e && e.code==="dup"){ errEl.textContent="这个账号名已被注册，直接登录"; return; }
+    if(e && e.code==="needreg"){ errEl.textContent="云端账号库里没有这个账号，先注册"; return; }
+    if(e && e.code==="badpass"){ errEl.textContent="密码不对"; return; }
+    errEl.textContent="云端账号库连接失败："+((e&&e.message)?e.message:"网络错误")+"，稍后重试";
+  });
 }
 
 function doLogin(u){
@@ -645,28 +692,38 @@ function ghUrl(path){
   return "https://api.github.com/repos/"+CFG.owner+"/"+CFG.repo+"/contents/"+path;
 }
 
-function ghRead(){
-  return fetch(ghUrl(CFG.path)+"?ref="+encodeURIComponent(CFG.branch), { headers:ghHeaders(), cache:"no-store" })
+function ghReadPath(path,emptyDoc){
+  return fetch(ghUrl(path)+"?ref="+encodeURIComponent(CFG.branch), { headers:ghHeaders(), cache:"no-store" })
     .then(function(r){
-      if(r.status===404) return { doc:{ version:1, updated:"", players:[] }, sha:null };
+      if(r.status===404) return { doc:emptyDoc, sha:null };
       if(!r.ok) return r.text().then(function(t){ var e=new Error("read "+r.status); e.status=r.status; e.body=t; throw e; });
       return r.json().then(function(j){
         var doc;
-        try{ doc=JSON.parse(b64ToUtf8(j.content)); }catch(err){ doc={ version:1, updated:"", players:[] }; }
-        if(!Array.isArray(doc.players)) doc.players=[];
+        try{ doc=JSON.parse(b64ToUtf8(j.content)); }catch(err){ doc=emptyDoc; }
         return { doc:doc, sha:j.sha };
       });
     });
 }
 
-function ghWrite(doc,sha,message){
+function ghWritePath(path,doc,sha,message){
   var body={ message:message, content:utf8ToB64(JSON.stringify(doc,null,2)), branch:CFG.branch };
   if(sha) body.sha=sha;
-  return fetch(ghUrl(S.cfg.path), { method:"PUT", headers:ghHeaders(), body:JSON.stringify(body), cache:"no-store" })
+  return fetch(ghUrl(path), { method:"PUT", headers:ghHeaders(), body:JSON.stringify(body), cache:"no-store" })
     .then(function(r){
       if(!r.ok) return r.text().then(function(t){ var e=new Error("write "+r.status); e.status=r.status; e.body=t; throw e; });
       return r.json();
     });
+}
+
+function ghRead(){
+  return ghReadPath(CFG.path, { version:1, updated:"", players:[] }).then(function(r){
+    if(!Array.isArray(r.doc.players)) r.doc.players=[];
+    return r;
+  });
+}
+
+function ghWrite(doc,sha,message){
+  return ghWritePath(CFG.path, doc, sha, message);
 }
 
 function mergeBatch(doc,batch,localBefore){
