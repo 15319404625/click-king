@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>点击之王 · 谁点得多</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.88em' font-size='88'>👆</text></svg>">
+<style>
+*{box-sizing:border-box}
+:root{
+  --bg:#05070e; --panel:rgba(17,22,36,.78); --panel2:rgba(12,17,30,.9);
+  --line:rgba(120,160,255,.15); --line2:rgba(120,160,255,.28);
+  --txt:#e9effd; --dim:#8896bb; --acc:#4f8cff; --acc2:#25e6a5; --gold:#ffd76a;
+}
+html,body{height:100%}
+body{
+  margin:0; color:var(--txt); background:var(--bg); overflow-x:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+body::before{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+  background:
+    radial-gradient(1100px 640px at 18% -12%, rgba(79,140,255,.22), transparent 62%),
+    radial-gradient(900px 600px at 102% 2%, rgba(37,230,165,.12), transparent 60%),
+    radial-gradient(700px 500px at 60% 110%, rgba(120,90,255,.14), transparent 65%);
+}
+body::after{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.35;
+  background-image:linear-gradient(rgba(120,160,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(120,160,255,.055) 1px,transparent 1px);
+  background-size:52px 52px;
+  mask-image:radial-gradient(circle at 50% 30%,#000 20%,transparent 78%);
+}
+.wrap{position:relative; z-index:1; max-width:1180px; margin:0 auto; padding:20px 20px 46px}
+
+/* header */
+.header{display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:20px; flex-wrap:wrap}
+.brand{display:flex; align-items:center; gap:12px; min-width:0}
+.logo{
+  width:40px; height:40px; border-radius:13px; flex:0 0 auto; display:grid; place-items:center;
+  background:linear-gradient(140deg,#4f8cff,#25e6a5); color:#04121f; font-weight:800; font-size:19px;
+  box-shadow:0 0 26px rgba(79,140,255,.55),0 6px 20px rgba(0,0,0,.4);
+}
+.brand h1{margin:0; font-size:19px; letter-spacing:.6px; font-weight:800}
+.brand span{display:block; font-size:10px; letter-spacing:2.6px; color:var(--dim); margin-top:3px}
+.hdr-right{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.chip{
+  border:1px solid var(--line); background:rgba(255,255,255,.04); color:var(--dim);
+  height:32px; padding:0 11px; border-radius:10px; font-size:12px; cursor:pointer; font-family:inherit;
+  display:inline-flex; align-items:center; gap:6px; transition:.16s;
+}
+.chip:hover{color:var(--txt); border-color:var(--line2); background:rgba(79,140,255,.10)}
+.chip .dot{width:6px; height:6px; border-radius:50%; background:#5a6484}
+.chip.on{color:#a9ffdd; border-color:rgba(37,230,165,.4); background:rgba(37,230,165,.10)}
+.chip.on .dot{background:var(--acc2); box-shadow:0 0 8px var(--acc2)}
+.chip.bad{color:#ffb0b0; border-color:rgba(255,110,110,.4); background:rgba(255,110,110,.10)}
+.chip.bad .dot{background:#ff6b6b}
+.btn{
+  font-family:inherit; cursor:pointer; border-radius:11px; border:1px solid var(--line2);
+  background:rgba(255,255,255,.05); color:var(--txt); height:38px; padding:0 16px; font-size:13.5px;
+  font-weight:600; transition:.16s; white-space:nowrap;
+}
+.btn:hover{background:rgba(79,140,255,.16); border-color:rgba(79,140,255,.5)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:linear-gradient(135deg,#4f8cff,#3a6ee0); border-color:transparent; box-shadow:0 8px 24px rgba(79,140,255,.32)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{background:rgba(255,255,255,.03)}
+.btn.tiny{height:30px; padding:0 11px; font-size:12px; border-radius:9px}
+.btn.fluid{width:100%}
+
+/* user chip */
+.ucard{display:flex; align-items:center; gap:9px; padding:5px 6px 5px 5px; border:1px solid var(--line); border-radius:12px; background:rgba(255,255,255,.04)}
+.avatarbig{width:28px; height:28px; border-radius:9px; display:grid; place-items:center; font-weight:800; font-size:14px;
+  background:linear-gradient(135deg,#2d4373,#17203a); color:#cfe0ff; border:1px solid rgba(140,180,255,.3)}
+.uname{font-size:13px; font-weight:700; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.link{background:none; border:none; color:var(--dim); font-size:12px; cursor:pointer; font-family:inherit; padding:2px 4px}
+.link:hover{color:#ff9b9b}
+
+/* stage */
+.stage{display:grid; grid-template-columns:minmax(0,1fr) 384px; gap:16px; align-items:start}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:20px; backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px)}
+
+/* game */
+.game{position:relative; display:flex; flex-direction:column; align-items:center; padding:30px 24px 20px; overflow:hidden; min-height:min(700px, calc(100vh - 150px))}
+.game::before{content:""; position:absolute; width:520px; height:520px; top:-180px; border-radius:50%;
+  background:radial-gradient(circle,rgba(79,140,255,.16),transparent 65%); pointer-events:none}
+.score-label{font-size:10.5px; letter-spacing:4px; color:var(--dim); margin-bottom:2px}
+.score-num{
+  font-size:68px; line-height:1.04; font-weight:800; letter-spacing:-1px;
+  font-variant-numeric:tabular-nums; font-feature-settings:"tnum";
+  background:linear-gradient(180deg,#ffffff 6%,#a8c6ff 62%,#5f86d8 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  transition:transform .8s; position:relative; z-index:1;
+}
+.score-num.bump{animation:bump .16s ease-out}
+@keyframes bump{0%{transform:scale(1.09)}100%{transform:scale(1)}}
+.stats{display:flex; gap:8px; margin:14px 0 6px; flex-wrap:wrap; justify-content:center}
+.stat{min-width:78px; padding:7px 12px; border-radius:11px; background:rgba(255,255,255,.035); border:1px solid var(--line); text-align:center}
+.stat b{display:block; font-size:15px; font-variant-numeric:tabular-nums; font-weight:800; color:#dbe7ff}
+.stat span{display:block; font-size:10px; color:var(--dim); letter-spacing:.6px; margin-top:2px}
+
+.orb{position:relative; margin:26px 0 10px; isolation:isolate}
+.orb::before{
+  content:""; position:absolute; inset:-16px; border-radius:50%; z-index:-1; opacity:.55; filter:blur(20px);
+  background:conic-gradient(from 0deg,rgba(79,140,255,.85),rgba(37,230,165,.8),rgba(255,215,106,.75),rgba(79,140,255,.85));
+  animation:spin 9s linear infinite;
+}
+.orb::after{
+  content:""; position:absolute; inset:-5px; border-radius:50%; pointer-events:none; z-index:0; opacity:.9;
+  background:conic-gradient(from 0deg,#4f8cff,#25e6a5,#ffd76a,#7a5cff,#4f8cff);
+  -webkit-mask:radial-gradient(circle closest-side,transparent calc(100% - 6px),#000 calc(100% - 5px));
+  mask:radial-gradient(circle closest-side,transparent calc(100% - 6px),#000 calc(100% - 5px));
+  animation:spin 6.5s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.clicker{
+  position:relative; width:272px; height:272px; border-radius:50%; cursor:pointer; border:none; padding:0;
+  background:radial-gradient(circle at 50% 30%,#2c3d69 0%,#141d36 52%,#080d1a 100%);
+  box-shadow:inset 0 0 0 1px rgba(150,185,255,.30), inset 0 -18px 40px rgba(0,0,0,.55),
+             0 20px 60px rgba(25,60,150,.5), 0 0 90px rgba(79,140,255,.28);
+  display:grid; place-items:center; color:#eaf2ff; font-family:inherit;
+  user-select:none; -webkit-user-select:none; touch-action:manipulation; transition:transform .05s ease, box-shadow .12s;
+  overflow:hidden;
+}
+.clicker::after{content:""; position:absolute; inset:14px; border-radius:50%; border:1px dashed rgba(150,185,255,.18); pointer-events:none}
+.clicker:hover{box-shadow:inset 0 0 0 1px rgba(150,185,255,.45), inset 0 -18px 40px rgba(0,0,0,.55),0 22px 70px rgba(25,60,150,.6),0 0 120px rgba(79,140,255,.42)}
+.clicker:active{transform:scale(.945)}
+.cl-title{font-size:30px; font-weight:800; letter-spacing:8px; text-indent:8px; text-shadow:0 0 22px rgba(120,170,255,.65)}
+.cl-sub{position:absolute; bottom:64px; font-size:12px; letter-spacing:2px; color:#8fb2ff}
+.pt{position:absolute; pointer-events:none; font-weight:800; font-size:14px; color:#a8d4ff; text-shadow:0 0 10px rgba(80,150,255,.9);
+  animation:rise .8s cubic-bezier(.2,.6,.3,1) forwards; z-index:2}
+@keyframes rise{0%{opacity:1; transform:translate(-50%,-50%) scale(.7)}100%{opacity:0; transform:translate(-50%,-190%) scale(1.3)}}
+.hint{margin:14px 0 6px; font-size:12.5px; color:var(--dim); text-align:center; line-height:1.6}
+.hint b{color:#bcd2ff}
+.sync{margin-top:auto; padding-top:14px; font-size:11.5px; color:#6f7ea6; text-align:center; width:100%; border-top:1px dashed rgba(120,160,255,.12)}
+
+/* board */
+.board{display:flex; flex-direction:column; min-height:min(700px, calc(100vh - 150px)); overflow:hidden}
+.board-head{display:flex; align-items:flex-start; justify-content:space-between; gap:10px; padding:18px 18px 12px; border-bottom:1px solid var(--line)}
+.board-head h2{margin:0; font-size:15px; letter-spacing:.5px}
+.board-head p{margin:4px 0 0; font-size:11px; color:var(--dim)}
+.board-list{flex:1; overflow-y:auto; padding:8px; scrollbar-width:thin; scrollbar-color:rgba(120,160,255,.3) transparent}
+.board-list::-webkit-scrollbar{width:6px}
+.board-list::-webkit-scrollbar-thumb{background:rgba(120,160,255,.28); border-radius:4px}
+.brow{display:flex; align-items:center; gap:9px; padding:8px 10px; border-radius:11px; transition:.15s}
+.brow:hover{background:rgba(255,255,255,.04)}
+.brow.me{background:rgba(79,140,255,.14); box-shadow:inset 0 0 0 1px rgba(79,140,255,.35)}
+.brow.gold{background:linear-gradient(90deg,rgba(255,215,106,.13),transparent 70%)}
+.rank{width:24px; text-align:center; font-size:12px; font-weight:800; color:#6f7ea6; font-variant-numeric:tabular-nums; flex:0 0 auto}
+.rank.r1{color:#ffd76a; text-shadow:0 0 10px rgba(255,215,106,.5)}
+.rank.r2{color:#d3ddff}
+.rank.r3{color:#ffb173}
+.avatar{width:26px; height:26px; border-radius:8px; flex:0 0 auto; display:grid; place-items:center; font-size:12px; font-weight:800;
+  background:linear-gradient(135deg,#27395e,#151d33); color:#bfd3ff; border:1px solid rgba(140,180,255,.18)}
+.bname{flex:1; min-width:0; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.bname .me-tag{font-size:9.5px; color:#8ab4ff; border:1px solid rgba(79,140,255,.45); border-radius:4px; padding:0 4px; margin-left:5px; vertical-align:1px}
+.bclicks{font-size:13.5px; font-weight:800; font-variant-numeric:tabular-nums; color:#fff; flex:0 0 auto}
+.empty{padding:52px 18px; text-align:center; color:var(--dim); font-size:13px; line-height:2}
+.empty span{font-size:11.5px; opacity:.7}
+.board-foot{padding:11px 18px; border-top:1px solid var(--line); font-size:10.5px; color:#61709a; line-height:1.6}
+
+/* modal */
+.overlay{position:fixed; inset:0; z-index:60; display:none; place-items:center; padding:18px;
+  background:rgba(3,6,14,.72); backdrop-filter:blur(9px); -webkit-backdrop-filter:blur(9px)}
+.overlay.show{display:grid}
+.modal{width:min(432px,100%); max-height:88vh; overflow-y:auto; padding:20px 20px 18px; border-radius:18px;
+  background:linear-gradient(180deg,#141b2d,#0b1020); border:1px solid var(--line2);
+  box-shadow:0 34px 90px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.06); animation:pop .18s ease-out}
+@keyframes pop{from{transform:translateY(10px) scale(.97); opacity:0}to{transform:none; opacity:1}}
+.modal-top{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px}
+.modal-top h3{margin:0; font-size:15px; letter-spacing:.4px}
+.x{background:none; border:none; color:var(--dim); font-size:22px; cursor:pointer; line-height:1; padding:0 2px}
+.x:hover{color:#fff}
+.tabs{display:flex; gap:6px}
+.tab{background:rgba(255,255,255,.04); border:1px solid var(--line); color:var(--dim); font-family:inherit;
+  font-size:12.5px; padding:6px 16px; border-radius:9px; cursor:pointer; transition:.15s}
+.tab.active{color:#fff; border-color:rgba(79,140,255,.55); background:rgba(79,140,255,.18)}
+label{display:block; font-size:12px; color:#a9b6d6; margin:12px 0 6px; letter-spacing:.3px}
+input{width:100%; height:42px; padding:0 12px; border-radius:10px; font-family:inherit; font-size:13.5px;
+  color:#eaf0ff; background:rgba(255,255,255,.045); border:1px solid var(--line); outline:none; transition:.15s}
+input::placeholder{color:#5f6c8e}
+input:focus{border-color:rgba(79,140,255,.6); background:rgba(79,140,255,.08); box-shadow:0 0 0 3px rgba(79,140,255,.12)}
+.err{min-height:16px; margin:10px 0 4px; font-size:12px; color:#ff8f8f}
+.err.ok{color:#6fe8b4}
+.desc{font-size:11.5px; color:var(--dim); line-height:1.75; margin:0 0 4px}
+.fine{font-size:10.5px; color:#61709a; line-height:1.7; margin:14px 0 0}
+.row-btns{display:flex; gap:9px; margin-top:14px}
+.row-btns .btn{flex:1}
+.toast{position:fixed; left:50%; bottom:26px; transform:translate(-50%,20px); z-index:80; opacity:0; pointer-events:none;
+  padding:10px 18px; border-radius:11px; font-size:12.5px; color:#eafff7;
+  background:rgba(20,40,36,.92); border:1px solid rgba(37,230,165,.45); box-shadow:0 14px 40px rgba(0,0,0,.5);
+  transition:.22s; max-width:88vw; text-align:center}
+.toast.show{opacity:1; transform:translate(-50%,0)}
+.toast.warn{background:rgba(46,26,26,.94); border-color:rgba(255,110,110,.5); color:#ffdede}
+
+@media (max-width:980px){
+  .stage{grid-template-columns:1fr}
+  .board{min-height:auto}
+  .board-list{max-height:460px}
+  .game{min-height:auto; padding:24px 16px 16px}
+  .score-num{font-size:56px}
+  .clicker{width:206px; height:206px}
+  .cl-title{font-size:26px}
+  .wrap{padding:14px 14px 36px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="header">
+    <div class="brand">
+      <div class="logo">点</div>
+      <div><h1>点击之王</h1><span>CLICK KING · 云端存档版</span></div>
+    </div>
+    <div class="hdr-right">
+      <button type="button" class="chip" id="cloudChip"><span class="dot"></span><span id="cloudText">本地模式</span></button>
+      <button type="button" class="chip" id="soundChip" title="音效开关">🔊 音效</button>
+      <button type="button" class="btn ghost" id="btnSettings" style="height:32px;font-size:12px;padding:0 12px">设置</button>
+      <div id="userChip"></div>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="card game">
+      <div class="score-label">总 计</div>
+      <div class="score-num" id="score">0</div>
+      <div class="stats">
+        <div class="stat"><b id="cps">0.0</b><span>CPS</span></div>
+        <div class="stat"><b id="rank">—</b><span>排名</span></div>
+        <div class="stat"><b id="best">0.0</b><span>最高 CPS</span></div>
+        <div class="stat"><b id="session">0</b><span>本次</span></div>
+      </div>
+      <div class="orb">
+        <button type="button" class="clicker" id="bigBtn" aria-label="点击计数">
+          <span class="cl-title">点 击</span>
+          <span class="cl-sub">SPACE 也可以</span>
+        </button>
+      </div>
+      <p class="hint" id="hint">登录后开始计分，长按连点也算。</p>
+      <div class="sync" id="sync">暂无待存档点击</div>
+    </section>
+
+    <aside class="card board">
+      <div class="board-head">
+        <div><h2>排行榜</h2><p id="boardMeta">—</p></div>
+        <button type="button" class="btn ghost tiny" id="btnRefresh">刷新</button>
+      </div>
+      <div class="board-list" id="boardList"></div>
+      <div class="board-foot">只显示前 50 名 · 每次点击按批次写入 GitHub 提交存档</div>
+    </aside>
+  </main>
+</div>
+
+<div class="overlay" id="authModal">
+  <div class="modal">
+    <div class="modal-top">
+      <div class="tabs">
+        <button type="button" class="tab active" data-tab="login">登录</button>
+        <button type="button" class="tab" data-tab="reg">注册</button>
+      </div>
+      <button type="button" class="x" data-close="authModal">×</button>
+    </div>
+    <form id="authForm" autocomplete="on">
+      <label for="fName">账号名</label>
+      <input id="fName" maxlength="12" autocomplete="username" placeholder="2–12 个字符，中文或字母">
+      <label for="fPass">密码</label>
+      <input id="fPass" type="password" autocomplete="current-password" placeholder="至少 6 位">
+      <p class="err" id="authErr"></p>
+      <button type="submit" class="btn primary fluid" id="authSubmit">登录</button>
+    </form>
+  </div>
+</div>
+
+<div class="overlay" id="setModal">
+  <div class="modal">
+    <div class="modal-top">
+      <h3>云端存档设置</h3>
+      <button type="button" class="x" data-close="setModal">×</button>
+    </div>
+    <p class="desc">连接你自己的 GitHub 仓库后，点击会以提交形式存档，排行榜跨设备共享。令牌只保存在本机浏览器，不写进仓库文件。</p>
+    <label for="gRepo">仓库（用户名/仓库名）</label>
+    <input id="gRepo" placeholder="例如 yourname/click-king">
+    <label for="gBranch">分支</label>
+    <input id="gBranch" placeholder="main">
+    <label for="gPath">数据文件路径</label>
+    <input id="gPath" placeholder="data/leaderboard.json">
+    <label for="gToken">GitHub 令牌</label>
+    <input id="gToken" type="password" placeholder="github_pat_… 或 ghp_…">
+    <p class="err" id="setMsg"></p>
+    <div class="row-btns">
+      <button type="button" class="btn ghost" id="btnTest">测试连接</button>
+      <button type="button" class="btn primary" id="btnSaveSet">保存</button>
+    </div>
+    <p class="fine">令牌权限：Fine-grained token，仅勾选该仓库的 Contents: Read and write；有效期建议 90 天。</p>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+
+var CFG = { owner:"15319404625", repo:"click-king", branch:"main", path:"data/leaderboard.json", minFlushMs:9000, keepBatches:8 };
+
+var LS = {
+  users:"ckk.users.v1", session:"ckk.session.v1",
+  cfg:"ckk.cfg.v1", token:"ckk.token.v1", sound:"ckk.sound.v1",
+  score:function(id){ return "ckk.score." + id; }
+};
+
+var store = {
+  get:function(k,d){ try{ var v=localStorage.getItem(k); return v===null?d:JSON.parse(v); }catch(e){ return d; } },
+  set:function(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
+  del:function(k){ try{ localStorage.removeItem(k); }catch(e){} }
+};
+
+var S = {
+  user:null, score:0, session:0, bestCps:0,
+  pending:[], taps:[], lastTap:0, lastFlush:0, busy:false,
+  remote:null, cloud:"noconf", token:null, cfg:Object.assign({},CFG),
+  sound:true, saveTimer:0
+};
+
+function $(s,r){ return (r||document).querySelector(s); }
+function $$(s,r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); }
+function fmt(n){ return Number(n||0).toLocaleString("en-US"); }
+function esc(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
+}); }
+
+/* ---------------- toast ---------------- */
+var toastTimer=0;
+function toast(msg,bad){
+  var el=$("#toast");
+  el.textContent=msg;
+  el.className="toast show"+(bad?" warn":"");
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){ el.className="toast"+(bad?" warn":""); },2400);
+}
+
+/* ---------------- hash ---------------- */
+function hashPass(name,pass){
+  var src=String(name).trim().toLowerCase()+"|"+pass+"|ckk-salt-v1";
+  if(window.crypto && window.crypto.subtle && window.TextEncoder){
+    return window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(src)).then(function(buf){
+      return "s"+Array.prototype.map.call(new Uint8Array(buf),function(b){ return b.toString(16).padStart(2,"0"); }).join("");
+    }).catch(function(){ return weakHash(src); });
+  }
+  return Promise.resolve(weakHash(src));
+}
+function weakHash(src){
+  var h1=0x811c9dc5,h2=0x01000193,i,c;
+  for(i=0;i<src.length;i++){
+    c=src.charCodeAt(i);
+    h1=((h1^c)*16777619)>>>0;
+    h2=((h2+c*31)>>>0);
+  }
+  return "w"+h1.toString(16)+h2.toString(16)+"_"+src.length;
+}
+
+/* ---------------- base64 ---------------- */
+function b64ToUtf8(b64){
+  var bin=atob(String(b64).replace(/[\r\n\s]/g,""));
+  var bytes=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  return new TextDecoder("utf-8").decode(bytes);
+}
+function utf8ToB64(str){
+  var bytes=new TextEncoder().encode(str), bin="", i;
+  for(i=0;i<bytes.length;i++) bin+=String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+/* ---------------- paint ---------------- */
+function cloudReady(){ return !!(S.cfg.owner && S.cfg.repo); }
+
+function paintCloud(){
+  var chip=$("#cloudChip"), txt=$("#cloudText");
+  chip.classList.remove("on","bad");
+  if(!cloudReady()){
+    txt.textContent="本地模式";
+    chip.title="未配置云端仓库：点“设置”连接 GitHub";
+  }else if(S.cloud==="ready"){
+    txt.textContent="云端已连接"; chip.classList.add("on");
+    chip.title="排行榜数据来自 "+S.cfg.owner+"/"+S.cfg.repo;
+  }else if(S.cloud==="error"){
+    txt.textContent=S.token?"云端异常":"未连接令牌"; chip.classList.add("bad");
+    chip.title=S.token?"仓库或令牌读取失败":"已填仓库但未填令牌，点击不会上传";
+  }else{
+    txt.textContent=S.token?"等待同步":"未连接令牌";
+  }
+}
+
+function paintUser(){
+  var el=$("#userChip");
+  el.textContent="";
+  if(!S.user){
+    var b=document.createElement("button");
+    b.type="button"; b.className="btn primary"; b.textContent="登录 / 注册";
+    b.addEventListener("click",function(){ openAuth(); });
+    el.appendChild(b);
+    $("#hint").innerHTML="登录后开始计分，长按连点也算。";
+    return;
+  }
+  var wrap=document.createElement("div"); wrap.className="ucard";
+  var av=document.createElement("div"); av.className="avatarbig"; av.textContent=String(S.user.name).slice(0,1).toUpperCase();
+  var nm=document.createElement("div"); nm.className="uname"; nm.textContent=S.user.name;
+  var out=document.createElement("button"); out.type="button"; out.className="link"; out.textContent="退出";
+  out.addEventListener("click",logout);
+  wrap.appendChild(av); wrap.appendChild(nm); wrap.appendChild(out);
+  el.appendChild(wrap);
+  $("#hint").innerHTML="按 <b>空格</b> 或点击圆形按钮 · 连点越快 CPS 越高";
+}
+
+function paintScore(bump){
+  var el=$("#score");
+  el.textContent=fmt(S.score);
+  if(bump){ el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
+  $("#session").textContent=fmt(S.session);
+  $("#best").textContent=S.bestCps.toFixed(1);
+  $("#rank").textContent=rankText();
+}
+
+function playersSorted(){
+  var arr;
+  if(S.remote && Array.isArray(S.remote.players) && S.remote.players.length){
+    arr=S.remote.players.map(function(p){
+      var c=p.clicks||0;
+      if(S.user && p.id===S.user.id) c=Math.max(c, S.score);
+      return { id:p.id, name:p.name, clicks:c };
+    });
+  }else{
+    arr=store.get(LS.users,[]).map(function(u){
+      var c=store.get(LS.score(u.id),0)||0;
+      if(S.user && u.id===S.user.id) c=Math.max(c, S.score);
+      return { id:u.id, name:u.name, clicks:c };
+    });
+  }
+  return arr.sort(function(a,b){ return b.clicks-a.clicks; });
+}
+
+function rankText(list){
+  if(!S.user) return "—";
+  var arr=list||playersSorted();
+  for(var i=0;i<arr.length;i++){ if(arr[i].id===S.user.id) return "#"+(i+1); }
+  return "—";
+}
+
+function paintBoard(){
+  var all=playersSorted();
+  var top=all.slice(0,50);
+  var list=$("#boardList");
+  list.textContent="";
+
+  if(!top.length){
+    var e=document.createElement("div"); e.className="empty";
+    e.innerHTML="还没有人上榜<br><span>登录并开始点击，你就是第一名</span>";
+    list.appendChild(e);
+  }
+
+  top.forEach(function(p,idx){
+    var row=document.createElement("div");
+    row.className="brow";
+    if(S.user && p.id===S.user.id) row.classList.add("me");
+    if(idx===0) row.classList.add("gold");
+
+    var rk=document.createElement("div");
+    rk.className="rank"+(idx<3?" r"+(idx+1):"");
+    rk.textContent=String(idx+1);
+    row.appendChild(rk);
+
+    var av=document.createElement("div"); av.className="avatar";
+    av.textContent=String(p.name||"?").slice(0,1).toUpperCase();
+    row.appendChild(av);
+
+    var nm=document.createElement("div"); nm.className="bname";
+    var t=document.createElement("span"); t.textContent=p.name||"匿名";
+    nm.appendChild(t);
+    if(S.user && p.id===S.user.id){
+      var tag=document.createElement("span"); tag.className="me-tag"; tag.textContent="你";
+      nm.appendChild(tag);
+    }
+    row.appendChild(nm);
+
+    var ck=document.createElement("div"); ck.className="bclicks"; ck.textContent=fmt(p.clicks);
+    row.appendChild(ck);
+
+    list.appendChild(row);
+  });
+
+  var src=S.remote?"云端数据":"本地数据";
+  $("#boardMeta").textContent=src+" · 共 "+all.length+" 位玩家";
+  $("#rank").textContent=rankText(all);
+}
+
+function paintSync(){
+  var n=S.pending.length;
+  var el=$("#sync");
+  if(!S.user){ el.textContent="登录后开始记录点击"; return; }
+  if(!cloudReady() || !S.token){
+    el.textContent=n? ("本机待上传 "+n+" 次点击 · 连接云端后自动存档") : "点击记录保存在本机";
+    return;
+  }
+  el.textContent=n? ("待存档 "+n+" 次点击 · 约 "+Math.ceil(S.cfg.minFlushMs/1000)+" 秒内提交") : "点击已全部存档";
+}
+
+/* ---------------- click ---------------- */
+var audioCtx=null, lastBeep=0;
+function beep(){
+  if(!S.sound) return;
+  var now=Date.now();
+  if(now-lastBeep<45) return;
+  lastBeep=now;
+  try{
+    if(!audioCtx){
+      var AC=window.AudioContext||window.webkitAudioContext;
+      if(!AC) return;
+      audioCtx=new AC();
+    }
+    if(audioCtx.state==="suspended") audioCtx.resume();
+    var osc=audioCtx.createOscillator(), g=audioCtx.createGain();
+    osc.type="sine";
+    osc.frequency.value=760+Math.random()*260;
+    g.gain.setValueAtTime(0.045,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+0.045);
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime+0.05);
+  }catch(e){}
+}
+
+var sparkCount=0;
+function spark(x,y){
+  if(sparkCount>26) return;
+  sparkCount++;
+  var game=$(".game");
+  var pt=document.createElement("span");
+  pt.className="pt";
+  pt.textContent="+1";
+  pt.style.left=x+"px";
+  pt.style.top=y+"px";
+  pt.style.color="hsl("+(195+Math.random()*80)+",100%,78%)";
+  pt.addEventListener("animationend",function(){
+    sparkCount--;
+    if(pt.parentNode) pt.parentNode.removeChild(pt);
+  });
+  game.appendChild(pt);
+}
+
+function tap(ev){
+  if(!S.user){ openAuth(); return; }
+  var now=performance.now();
+  if(now-S.lastTap<4) return;
+  S.lastTap=now;
+
+  S.score++; S.session++;
+  S.pending.push(Date.now());
+  S.taps.push(now);
+  if(S.taps.length>500) S.taps.splice(0,S.taps.length-500);
+
+  var rect=$(".game").getBoundingClientRect();
+  var x,y;
+  if(ev && typeof ev.clientX==="number" && ev.clientX!==0){
+    x=ev.clientX-rect.left+(Math.random()*40-20);
+    y=ev.clientY-rect.top+(Math.random()*20-10);
+  }else{
+    var br=$("#bigBtn").getBoundingClientRect();
+    x=br.left-rect.left+br.width/2+(Math.random()*60-30);
+    y=br.top-rect.top+br.height/2;
+  }
+  spark(x,y);
+  beep();
+  paintScore(true);
+  paintSync();
+  saveScoreSoon();
+}
+
+function saveScoreSoon(){
+  if(S.saveTimer) return;
+  S.saveTimer=setTimeout(function(){
+    S.saveTimer=0;
+    if(S.user) store.set(LS.score(S.user.id), S.score);
+  },700);
+}
+
+/* ---------------- account ---------------- */
+var authTab="login";
+
+function openAuth(){
+  var m=$("#authModal");
+  m.classList.add("show");
+  $("#authErr").textContent="";
+  $("#authErr").className="err";
+  setTimeout(function(){ $("#fName").focus(); },80);
+}
+function closeModal(id){ $("#"+id).classList.remove("show"); }
+
+function setAuthTab(t){
+  authTab=t;
+  $$("#authModal .tab").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-tab")===t); });
+  $("#authSubmit").textContent = t==="login"?"登录":"注册并登录";
+  $("#authErr").textContent="";
+}
+
+function submitAuth(){
+  var name=$("#fName").value.trim();
+  var pass=$("#fPass").value;
+  var errEl=$("#authErr");
+  errEl.className="err";
+  errEl.textContent="";
+
+  if(name.length<2 || name.length>12){ errEl.textContent="账号名需要 2–12 个字符"; return; }
+  if(!/^[\u4e00-\u9fa5A-Za-z0-9_\-]+$/.test(name)){ errEl.textContent="账号名只能包含中文、字母、数字、下划线或短横线"; return; }
+  if(pass.length<6){ errEl.textContent="密码至少 6 位"; return; }
+
+  var users=store.get(LS.users,[]);
+
+  if(authTab==="reg"){
+    var dup=users.some(function(u){ return String(u.name).toLowerCase()===name.toLowerCase(); });
+    if(dup){ errEl.textContent="这个账号名已被注册"; return; }
+    hashPass(name,pass).then(function(h){
+      var u={ id:"u"+Date.now().toString(36)+Math.random().toString(36).slice(2,7), name:name, hash:h, created:Date.now() };
+      users.push(u);
+      store.set(LS.users,users);
+      doLogin(u);
+      toast("注册成功，欢迎 "+name);
+    });
+  }else{
+    var found=users.filter(function(u){ return String(u.name).toLowerCase()===name.toLowerCase(); })[0];
+    if(!found){ errEl.textContent="账号不存在，先注册一个"; return; }
+    hashPass(name,pass).then(function(h){
+      if(found.hash!==h){ errEl.textContent="密码不对"; return; }
+      doLogin(found);
+      toast("欢迎回来，"+found.name);
+    });
+  }
+}
+
+function doLogin(u){
+  S.user={ id:u.id, name:u.name };
+  store.set(LS.session, S.user);
+  S.score=store.get(LS.score(u.id),0)||0;
+  S.session=0;
+  S.pending=[];
+  S.taps=[];
+  paintUser(); paintScore(true); paintSync(); paintBoard();
+  closeModal("authModal");
+  refreshBoard();
+}
+
+function logout(){
+  if(S.pending.length) flush(true,"logout");
+  store.del(LS.session);
+  S.user=null; S.score=0; S.session=0; S.bestCps=0; S.pending=[]; S.taps=[];
+  paintUser(); paintScore(true); paintSync(); paintBoard(); paintCloud();
+}
+
+/* ---------------- github ---------------- */
+function ghHeaders(){
+  return {
+    "Authorization":"Bearer "+S.token,
+    "Accept":"application/vnd.github+json",
+    "X-GitHub-Api-Version":"2022-11-28",
+    "Content-Type":"application/json"
+  };
+}
+
+function ghUrl(path){
+  return "https://api.github.com/repos/"+S.cfg.owner+"/"+S.cfg.repo+"/contents/"+path;
+}
+
+function ghRead(){
+  return fetch(ghUrl(S.cfg.path)+"?ref="+encodeURIComponent(S.cfg.branch), { headers:ghHeaders(), cache:"no-store" })
+    .then(function(r){
+      if(r.status===404) return { doc:{ version:1, updated:"", players:[] }, sha:null };
+      if(!r.ok) return r.text().then(function(t){ var e=new Error("read "+r.status); e.status=r.status; e.body=t; throw e; });
+      return r.json().then(function(j){
+        var doc;
+        try{ doc=JSON.parse(b64ToUtf8(j.content)); }catch(err){ doc={ version:1, updated:"", players:[] }; }
+        if(!Array.isArray(doc.players)) doc.players=[];
+        return { doc:doc, sha:j.sha };
+      });
+    });
+}
+
+function ghWrite(doc,sha,message){
+  var body={ message:message, content:utf8ToB64(JSON.stringify(doc,null,2)), branch:S.cfg.branch };
+  if(sha) body.sha=sha;
+  return fetch(ghUrl(S.cfg.path), { method:"PUT", headers:ghHeaders(), body:JSON.stringify(body), cache:"no-store" })
+    .then(function(r){
+      if(!r.ok) return r.text().then(function(t){ var e=new Error("write "+r.status); e.status=r.status; e.body=t; throw e; });
+      return r.json();
+    });
+}
+
+function mergeBatch(doc,batch,localBefore){
+  var players=doc.players||[];
+  var p=null, i;
+  for(i=0;i<players.length;i++){ if(players[i].id===S.user.id){ p=players[i]; break; } }
+  if(!p){ p={ id:S.user.id, name:S.user.name, clicks:0, bestCps:0, log:[] }; players.push(p); }
+  p.name=S.user.name;
+  p.clicks=Math.max(Number(p.clicks)||0, localBefore)+batch.n;
+  p.bestCps=Math.max(Number(p.bestCps)||0, Math.round(S.bestCps*10)/10);
+  p.log=(p.log||[]).concat([batch]).slice(-(S.cfg.keepBatches||8));
+  p.updated=Date.now();
+  players.sort(function(a,b){ return (b.clicks||0)-(a.clicks||0); });
+  if(players.length>300) players.length=300;
+  doc.players=players;
+  doc.version=1;
+  doc.updated=new Date().toISOString();
+  return p;
+}
+
+function pushBatch(batch,localBefore){
+  var attempt=0;
+  function run(){
+    attempt++;
+    return ghRead().then(function(cur){
+      var p=mergeBatch(cur.doc, batch, localBefore);
+      var msg="存档 "+S.user.name+" +"+batch.n+"（总计 "+p.clicks+"）";
+      return ghWrite(cur.doc, cur.sha, msg).then(function(){
+        return cur.doc;
+      },function(e){
+        if(e.status===409 && attempt<2) return run();
+        throw e;
+      });
+    },function(e){
+      if(e.status===409 && attempt<2) return run();
+      throw e;
+    });
+  }
+  return run();
+}
+
+function flush(force,reason){
+  if(!S.token || !cloudReady() || !S.user) return Promise.resolve(false);
+  if(!S.pending.length || S.busy) return Promise.resolve(false);
+  var now=Date.now();
+  if(!force && now-S.lastFlush<S.cfg.minFlushMs) return Promise.resolve(false);
+
+  S.busy=true;
+  var n=S.pending.length;
+  var batch={ t0:S.pending[0], t1:S.pending[n-1], n:n };
+  var localBefore=S.score-n;
+
+  return pushBatch(batch,localBefore).then(function(doc){
+    S.pending.splice(0,n);
+    S.lastFlush=Date.now();
+    S.remote=doc;
+    S.cloud="ready";
+    paintCloud(); paintBoard(); paintSync();
+    if(reason==="manual") toast("已存档 "+n+" 次点击");
+    return true;
+  }).catch(function(e){
+    S.cloud="error";
+    paintCloud(); paintSync();
+    if(reason==="manual") toast("存档失败："+(e&&e.status?("HTTP "+e.status):"网络错误"), true);
+    return false;
+  }).then(function(v){ S.busy=false; return v; });
+}
+
+function fetchJson(url,opt){
+  var ctrl=window.AbortController? new AbortController() : null;
+  var o=Object.assign({ cache:"no-store" }, opt||{});
+  if(ctrl) o.signal=ctrl.signal;
+  var timer=setTimeout(function(){ if(ctrl) ctrl.abort(); }, 9000);
+  return fetch(url,o).then(function(r){
+    clearTimeout(timer);
+    if(!r.ok) throw new Error("http "+r.status);
+    return r.json();
+  },function(e){ clearTimeout(timer); throw e; });
+}
+
+function refreshBoard(){
+  if(!cloudReady()){ S.cloud="noconf"; paintCloud(); paintBoard(); return Promise.resolve(); }
+  var o=S.cfg.owner, r=S.cfg.repo, b=S.cfg.branch, p=S.cfg.path;
+  var jobs=[];
+  if(S.token) jobs.push(function(){ return ghRead().then(function(res){ return res.doc; }); });
+  jobs.push(function(){ return fetchJson("https://raw.githubusercontent.com/"+o+"/"+r+"/"+b+"/"+p+"?t="+Date.now()); });
+  jobs.push(function(){ return fetchJson("https://cdn.jsdelivr.net/gh/"+o+"/"+r+"@"+b+"/"+p); });
+
+  function step(i){
+    if(i>=jobs.length) return Promise.reject(new Error("all sources failed"));
+    return jobs[i]().catch(function(){ return step(i+1); });
+  }
+
+  return step(0).then(function(doc){
+    if(!Array.isArray(doc.players)) doc.players=[];
+    S.remote=doc;
+    S.cloud="ready";
+    var p2=null;
+    if(S.user){
+      for(var i=0;i<doc.players.length;i++){ if(doc.players[i].id===S.user.id){ p2=doc.players[i]; break; } }
+      if(p2 && Number(p2.clicks)>S.score){
+        S.score=Number(p2.clicks);
+        store.set(LS.score(S.user.id), S.score);
+        paintScore(true);
+      }
+    }
+    paintCloud(); paintBoard();
+  }).catch(function(){
+    S.cloud="error";
+    paintCloud(); paintBoard();
+  });
+}
+
+/* ---------------- settings ---------------- */
+function openSettings(){
+  $("#gRepo").value = S.cfg.owner? (S.cfg.owner+"/"+S.cfg.repo) : "";
+  $("#gBranch").value = S.cfg.branch || "main";
+  $("#gPath").value = S.cfg.path || "data/leaderboard.json";
+  $("#gToken").value = "";
+  $("#gToken").placeholder = S.token? "已保存令牌（留空则不修改）" : "github_pat_… 或 ghp_…";
+  $("#setMsg").className="err"; $("#setMsg").textContent="";
+  $("#setModal").classList.add("show");
+}
+
+function readSettingsForm(){
+  var raw=$("#gRepo").value.trim()
+    .replace(/^https?:\/\/(www\.)?github\.com\//i,"")
+    .replace(/\.git$/i,"")
+    .replace(/\/+$/,"");
+  var parts=raw.split("/").filter(function(x){ return x; });
+  if(parts.length!==2) return { err:"仓库格式应为 用户名/仓库名" };
+  var branch=$("#gBranch").value.trim()||"main";
+  var path=$("#gPath").value.trim().replace(/^\/+/, "")||"data/leaderboard.json";
+  var token=$("#gToken").value.trim();
+  return { owner:parts[0], repo:parts[1], branch:branch, path:path, token:token };
+}
+
+function testConn(){
+  var f=readSettingsForm();
+  var msg=$("#setMsg");
+  if(f.err){ msg.className="err"; msg.textContent=f.err; return; }
+  var tk=f.token||S.token;
+  if(!tk){ msg.className="err"; msg.textContent="请先填入令牌再测试"; return; }
+  msg.className="err"; msg.textContent="正在连接…";
+  var hdr={ "Authorization":"Bearer "+tk, "Accept":"application/vnd.github+json" };
+  fetch("https://api.github.com/repos/"+f.owner+"/"+f.repo,{ headers:hdr, cache:"no-store" })
+    .then(function(r){
+      if(r.status===401){ throw { code:401, msg:"令牌无效或已过期" }; }
+      if(r.status===404){ throw { code:404, msg:"仓库不存在，或令牌没有该仓库权限" }; }
+      if(r.status===403){ throw { code:403, msg:"令牌权限不足（需要 Contents: Read and write）" }; }
+      if(!r.ok) throw { code:r.status, msg:"连接失败 HTTP "+r.status };
+      return r.json();
+    })
+    .then(function(j){
+      var br=(j.default_branch||"main");
+      msg.className="err ok";
+      msg.textContent="连接成功："+j.full_name+" · 默认分支 "+br+" · "+(j.private?"私有":"公开");
+    })
+    .catch(function(e){
+      msg.className="err";
+      msg.textContent="失败："+(e.msg||"网络错误");
+    });
+}
+
+function saveSettings(){
+  var f=readSettingsForm();
+  var msg=$("#setMsg");
+  if(f.err){ msg.className="err"; msg.textContent=f.err; return; }
+  S.cfg.owner=f.owner; S.cfg.repo=f.repo; S.cfg.branch=f.branch; S.cfg.path=f.path;
+  if(f.token) S.token=f.token;
+  store.set(LS.cfg, S.cfg);
+  if(S.token) store.set(LS.token, S.token);
+
+  msg.className="err ok"; msg.textContent="已保存";
+  paintCloud(); paintSync();
+  refreshBoard();
+  setTimeout(function(){ closeModal("setModal"); },900);
+}
+
+/* ---------------- bind ---------------- */
+function bind(){
+  $("#bigBtn").addEventListener("click", function(e){ e.preventDefault(); tap(e); });
+  $("#bigBtn").addEventListener("contextmenu", function(e){ e.preventDefault(); });
+
+  document.addEventListener("keydown", function(e){
+    if(e.code!=="Space" && e.key!==" ") return;
+    var t=e.target;
+    if(t && (t.tagName==="INPUT" || t.tagName==="TEXTAREA" || t.isContentEditable)) return;
+    if($("#authModal").classList.contains("show") || $("#setModal").classList.contains("show")) return;
+    e.preventDefault();
+    tap(null);
+  });
+
+  $("#authForm").addEventListener("submit", function(e){ e.preventDefault(); submitAuth(); });
+  $$("#authModal .tab").forEach(function(b){
+    b.addEventListener("click", function(){ setAuthTab(b.getAttribute("data-tab")); });
+  });
+  $$("[data-close]").forEach(function(b){
+    b.addEventListener("click", function(){ closeModal(b.getAttribute("data-close")); });
+  });
+  $$(".overlay").forEach(function(o){
+    o.addEventListener("click", function(e){ if(e.target===o) o.classList.remove("show"); });
+  });
+
+  $("#btnSettings").addEventListener("click", openSettings);
+  $("#btnSaveSet").addEventListener("click", saveSettings);
+  $("#btnTest").addEventListener("click", testConn);
+  $("#btnRefresh").addEventListener("click", function(){
+    refreshBoard();
+    if(S.pending.length) flush(true,"manual"); else toast("已刷新排行榜");
+  });
+  $("#cloudChip").addEventListener("click", function(){
+    if(!cloudReady() || !S.token) openSettings(); else refreshBoard().then(function(){ toast("云端已刷新"); });
+  });
+  $("#soundChip").addEventListener("click", function(){
+    S.sound=!S.sound;
+    store.set(LS.sound,S.sound);
+    paintSound();
+  });
+}
+
+function paintSound(){
+  $("#soundChip").textContent = S.sound? "🔊 音效" : "🔇 静音";
+}
+
+/* ---------------- boot ---------------- */
+function boot(){
+  var cfg=store.get(LS.cfg,null);
+  if(cfg) S.cfg=Object.assign({},CFG,cfg);
+  S.token=store.get(LS.token,null);
+  var snd=store.get(LS.sound,null);
+  S.sound=(snd===null?true:!!snd);
+
+  var sess=store.get(LS.session,null);
+  if(sess && sess.id){
+    var u=store.get(LS.users,[]).filter(function(x){ return x.id===sess.id; })[0];
+    if(u) S.user={ id:u.id, name:u.name };
+  }
+  if(S.user) S.score=store.get(LS.score(S.user.id),0)||0;
+
+  bind();
+  paintUser(); paintSound(); paintScore(true); paintSync(); paintCloud(); paintBoard();
+
+  setInterval(function(){
+    var now=performance.now();
+    S.taps=S.taps.filter(function(t){ return now-t<=2000; });
+    var cps=S.taps.length/2;
+    $("#cps").textContent=cps.toFixed(1);
+    if(cps>S.bestCps){ S.bestCps=cps; $("#best").textContent=S.bestCps.toFixed(1); }
+  },250);
+
+  setInterval(function(){
+    if(S.pending.length){
+      if(!S.saveTimer){ if(S.user) store.set(LS.score(S.user.id), S.score); }
+    }
+    paintSync();
+    if(!S.remote && S.user) paintBoard();
+  },1000);
+
+  setInterval(function(){ flush(false,"auto"); },3000);
+  setInterval(function(){ refreshBoard(); },45000);
+
+  window.addEventListener("pagehide", function(){ flush(true,"pagehide"); });
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden) flush(true,"hidden");
+  });
+
+  refreshBoard();
+}
+
+boot();
+})();
+</script>
+</body>
+</html>
