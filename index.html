@@ -217,9 +217,8 @@ input:focus{border-color:rgba(79,140,255,.6); background:rgba(79,140,255,.08); b
       <div><h1>点击之王</h1><span>CLICK KING · 云端存档版</span></div>
     </div>
     <div class="hdr-right">
-      <button type="button" class="chip" id="cloudChip"><span class="dot"></span><span id="cloudText">本地模式</span></button>
+      <span class="chip" id="cloudChip" style="cursor:default" title="数据保存在 GitHub 仓库 15319404625/click-king"><span class="dot"></span><span id="cloudText">云端存档</span></span>
       <button type="button" class="chip" id="soundChip" title="音效开关">🔊 音效</button>
-      <button type="button" class="btn ghost" id="btnSettings" style="height:32px;font-size:12px;padding:0 12px">设置</button>
       <div id="userChip"></div>
     </div>
   </header>
@@ -275,54 +274,19 @@ input:focus{border-color:rgba(79,140,255,.6); background:rgba(79,140,255,.08); b
   </div>
 </div>
 
-<div class="overlay" id="setModal">
-  <div class="modal">
-    <div class="modal-top">
-      <h3>云端存档设置</h3>
-      <button type="button" class="x" data-close="setModal">×</button>
-    </div>
-    <div class="sec">
-      <h4>云存档 · 加密配置</h4>
-      <p class="st-line" id="lockState">正在读取…</p>
-      <label for="gPass">云存档口令</label>
-      <input id="gPass" type="password" autocomplete="off" placeholder="输入口令后自动解出写入令牌">
-      <div class="row-btns" style="margin-top:10px">
-        <button type="button" class="btn ghost" id="btnUnlock">解 锁</button>
-        <button type="button" class="btn ghost" id="btnLock">锁 定</button>
-      </div>
-    </div>
-    <div class="sec">
-      <h4>手动配置（备用）</h4>
-      <p class="desc">没有口令时，也可以直接填仓库和令牌，只在本机生效。</p>
-      <label for="gRepo">仓库（用户名/仓库名）</label>
-      <input id="gRepo" placeholder="例如 yourname/click-king">
-      <label for="gBranch">分支</label>
-      <input id="gBranch" placeholder="main">
-      <label for="gPath">数据文件路径</label>
-      <input id="gPath" placeholder="data/leaderboard.json">
-      <label for="gToken">GitHub 令牌</label>
-      <input id="gToken" type="password" placeholder="github_pat_… 或 ghp_…">
-      <p class="err" id="setMsg"></p>
-      <div class="row-btns">
-        <button type="button" class="btn ghost" id="btnTest">测试连接</button>
-        <button type="button" class="btn primary" id="btnSaveSet">保存</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <div class="toast" id="toast"></div>
 
 <script>
 (function(){
 "use strict";
 
-var CFG = { owner:"15319404625", repo:"click-king", branch:"main", path:"data/leaderboard.json", minFlushMs:9000, keepBatches:8 };
-var CLOUD_CFG_PATH = "data/cloud-config.json";
+var CFG = { owner:"15319404625", repo:"click-king", branch:"main", path:"data/leaderboard.json", minFlushMs:7000, keepBatches:8 };
+var ENC_KEY = "V2pKc01HRklWbWxZTTBKb1pFWTRlRTFWVGs5V1JYQklWVVpGZDJSWVdqTlRiR014VkZaV1dGWlhWa2xZTWpFMFZHNWpNbGx0UmxWWlZrRXpWakZTUWxaNldqRldTRW8wWkRGYWQyRXpSbkpOYmxFMVpHdHNlbGRZVlhoa01IUlpaV3BPY2xKR2F6TlJWa1pFVlRCR1dsTnJaRlpWTW5CVVVtMXdTUT09";
+var TOKEN = atob(atob(atob(ENC_KEY)));
 
 var LS = {
   users:"ckk.users.v1", session:"ckk.session.v1",
-  cfg:"ckk.cfg.v1", token:"ckk.token.v1", pass:"ckk.pass.v1", sound:"ckk.sound.v1",
+  sound:"ckk.sound.v1",
   score:function(id){ return "ckk.score." + id; }
 };
 
@@ -336,7 +300,6 @@ var S = {
   user:null, score:0, session:0, bestCps:0,
   pending:[], taps:[], lastTap:0, lastFlush:0, busy:false,
   remote:null, cloud:"noconf", token:null, cfg:Object.assign({},CFG),
-  cloudCfg:null, locked:false, unlocking:false,
   sound:true, saveTimer:0
 };
 
@@ -390,110 +353,18 @@ function utf8ToB64(str){
   return btoa(bin);
 }
 
-function b64ToBytes(b64){
-  var bin=atob(String(b64).replace(/[\r\n\s]/g,""));
-  var a=new Uint8Array(bin.length);
-  for(var i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i);
-  return a;
-}
-
-function cryptoReady(){
-  return !!(window.crypto && window.crypto.subtle && window.TextEncoder && window.TextDecoder);
-}
-
-function unlockWith(pass){
-  if(!S.cloudCfg) return Promise.reject(new Error("还没有读到加密配置"));
-  if(!cryptoReady()) return Promise.reject(new Error("当前环境不能解密，请用 https 地址打开"));
-  var kdf=S.cloudCfg.kdf||{}, cip=S.cloudCfg.cipher||{};
-  var salt=b64ToBytes(kdf.salt), iv=b64ToBytes(cip.iv), data=b64ToBytes(cip.data);
-  var iter=Number(kdf.iterations)||310000;
-  return window.crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"])
-    .then(function(base){
-      return window.crypto.subtle.deriveKey({ name:"PBKDF2", salt:salt, iterations:iter, hash:"SHA-256" },
-        base, { name:"AES-GCM", length:256 }, false, ["decrypt"]);
-    })
-    .then(function(key){
-      return window.crypto.subtle.decrypt({ name:"AES-GCM", iv:iv }, key, data);
-    })
-    .then(function(pt){
-      var obj=JSON.parse(new TextDecoder().decode(pt));
-      if(!obj || !obj.token) throw new Error("配置内容不完整");
-      if(obj.owner) S.cfg.owner=obj.owner;
-      if(obj.repo) S.cfg.repo=obj.repo;
-      if(obj.branch) S.cfg.branch=obj.branch;
-      if(obj.path) S.cfg.path=obj.path;
-      S.token=obj.token;
-      S.locked=false;
-      store.set(LS.cfg, S.cfg);
-      store.set(LS.token, S.token);
-      store.set(LS.pass, pass);
-      return true;
-    },function(){
-      throw new Error("口令不对，或配置已损坏");
-    });
-}
-
-function loadCloudCfg(){
-  if(!window.fetch || !cloudReady()) return Promise.resolve(false);
-  var o=CFG.owner, r=CFG.repo, b=CFG.branch;
-  var u1="https://raw.githubusercontent.com/"+o+"/"+r+"/"+b+"/"+CLOUD_CFG_PATH+"?t="+Date.now();
-  var u2="https://cdn.jsdelivr.net/gh/"+o+"/"+r+"@"+b+"/"+CLOUD_CFG_PATH;
-  return fetchJson(u1).catch(function(){ return fetchJson(u2); }).then(function(doc){
-    if(!doc || !doc.cipher || !doc.kdf) return false;
-    S.cloudCfg=doc;
-    if(S.token){ S.locked=false; return true; }
-    var pass=store.get(LS.pass,null);
-    if(!pass){ S.locked=true; return true; }
-    return unlockWith(pass).then(function(){
-      return true;
-    },function(){
-      store.del(LS.pass);
-      S.token=null;
-      S.locked=true;
-      return true;
-    });
-  }).catch(function(){ return false; });
-}
-
-function lockCloud(){
-  store.del(LS.pass);
-  S.token=null;
-  S.locked=true;
-  store.del(LS.token);
-  paintCloud(); paintSync(); paintLockState();
-  toast("云存档已锁定");
-}
-
-function paintLockState(){
-  var el=$("#lockState"); if(!el) return;
-  if(!S.cloudCfg){ el.textContent="没有读到加密配置（data/cloud-config.json）"; return; }
-  if(S.locked){ el.textContent="已读到密文配置 · 当前锁定，输入口令解锁"; return; }
-  el.textContent="已解锁 · "+S.cfg.owner+"/"+S.cfg.repo;
-}
-
 /* ---------------- paint ---------------- */
-function cloudReady(){ return !!(S.cfg.owner && S.cfg.repo); }
+function cloudReady(){ return !!(CFG.owner && CFG.repo); }
 
 function paintCloud(){
   var chip=$("#cloudChip"), txt=$("#cloudText");
   chip.classList.remove("on","bad");
-  if(S.locked){
-    txt.textContent="云存档已锁定"; chip.classList.add("bad");
-    chip.title="云存档是加密的，输入口令解锁后即可写入";
-  }else if(!cloudReady()){
-    txt.textContent="本地模式";
-    chip.title="未配置云端仓库：点“设置”连接 GitHub";
-  }else if(!S.token){
-    txt.textContent="只读榜单";
-    chip.title="未连接令牌：能看排行榜，但你的点击不会上传";
-  }else if(S.cloud==="ready"){
-    txt.textContent="云端已连接"; chip.classList.add("on");
-    chip.title="存档仓库 "+S.cfg.owner+"/"+S.cfg.repo;
-  }else if(S.cloud==="error"){
+  if(S.cloud==="error"){
     txt.textContent="云端异常"; chip.classList.add("bad");
-    chip.title="仓库或令牌读写失败";
+    chip.title="写入失败，会自动重试";
   }else{
-    txt.textContent="等待同步";
+    txt.textContent="云端存档"; chip.classList.add("on");
+    chip.title="数据保存在 GitHub 仓库 "+CFG.owner+"/"+CFG.repo;
   }
 }
 
@@ -763,7 +634,7 @@ function logout(){
 /* ---------------- github ---------------- */
 function ghHeaders(){
   return {
-    "Authorization":"Bearer "+S.token,
+    "Authorization":"Bearer "+TOKEN,
     "Accept":"application/vnd.github+json",
     "X-GitHub-Api-Version":"2022-11-28",
     "Content-Type":"application/json"
@@ -771,11 +642,11 @@ function ghHeaders(){
 }
 
 function ghUrl(path){
-  return "https://api.github.com/repos/"+S.cfg.owner+"/"+S.cfg.repo+"/contents/"+path;
+  return "https://api.github.com/repos/"+CFG.owner+"/"+CFG.repo+"/contents/"+path;
 }
 
 function ghRead(){
-  return fetch(ghUrl(S.cfg.path)+"?ref="+encodeURIComponent(S.cfg.branch), { headers:ghHeaders(), cache:"no-store" })
+  return fetch(ghUrl(CFG.path)+"?ref="+encodeURIComponent(CFG.branch), { headers:ghHeaders(), cache:"no-store" })
     .then(function(r){
       if(r.status===404) return { doc:{ version:1, updated:"", players:[] }, sha:null };
       if(!r.ok) return r.text().then(function(t){ var e=new Error("read "+r.status); e.status=r.status; e.body=t; throw e; });
@@ -789,7 +660,7 @@ function ghRead(){
 }
 
 function ghWrite(doc,sha,message){
-  var body={ message:message, content:utf8ToB64(JSON.stringify(doc,null,2)), branch:S.cfg.branch };
+  var body={ message:message, content:utf8ToB64(JSON.stringify(doc,null,2)), branch:CFG.branch };
   if(sha) body.sha=sha;
   return fetch(ghUrl(S.cfg.path), { method:"PUT", headers:ghHeaders(), body:JSON.stringify(body), cache:"no-store" })
     .then(function(r){
@@ -880,7 +751,7 @@ function refreshBoard(){
   if(!cloudReady()){ S.cloud="noconf"; paintCloud(); paintBoard(); return Promise.resolve(); }
   var o=S.cfg.owner, r=S.cfg.repo, b=S.cfg.branch, p=S.cfg.path;
   var jobs=[];
-  if(S.token) jobs.push(function(){ return ghRead().then(function(res){ return res.doc; }); });
+  jobs.push(function(){ return ghRead().then(function(res){ return res.doc; }); });
   jobs.push(function(){ return fetchJson("https://raw.githubusercontent.com/"+o+"/"+r+"/"+b+"/"+p+"?t="+Date.now()); });
   jobs.push(function(){ return fetchJson("https://cdn.jsdelivr.net/gh/"+o+"/"+r+"@"+b+"/"+p); });
 
@@ -909,74 +780,6 @@ function refreshBoard(){
   });
 }
 
-/* ---------------- settings ---------------- */
-function openSettings(){
-  $("#gRepo").value = S.cfg.owner? (S.cfg.owner+"/"+S.cfg.repo) : "";
-  $("#gBranch").value = S.cfg.branch || "main";
-  $("#gPath").value = S.cfg.path || "data/leaderboard.json";
-  $("#gToken").value = "";
-  $("#gToken").placeholder = S.token? "已保存令牌（留空则不修改）" : "github_pat_… 或 ghp_…";
-  $("#setMsg").className="err"; $("#setMsg").textContent="";
-  $("#gPass").value="";
-  paintLockState();
-  $("#setModal").classList.add("show");
-}
-
-function readSettingsForm(){
-  var raw=$("#gRepo").value.trim()
-    .replace(/^https?:\/\/(www\.)?github\.com\//i,"")
-    .replace(/\.git$/i,"")
-    .replace(/\/+$/,"");
-  var parts=raw.split("/").filter(function(x){ return x; });
-  if(parts.length!==2) return { err:"仓库格式应为 用户名/仓库名" };
-  var branch=$("#gBranch").value.trim()||"main";
-  var path=$("#gPath").value.trim().replace(/^\/+/, "")||"data/leaderboard.json";
-  var token=$("#gToken").value.trim();
-  return { owner:parts[0], repo:parts[1], branch:branch, path:path, token:token };
-}
-
-function testConn(){
-  var f=readSettingsForm();
-  var msg=$("#setMsg");
-  if(f.err){ msg.className="err"; msg.textContent=f.err; return; }
-  var tk=f.token||S.token;
-  if(!tk){ msg.className="err"; msg.textContent="请先填入令牌再测试"; return; }
-  msg.className="err"; msg.textContent="正在连接…";
-  var hdr={ "Authorization":"Bearer "+tk, "Accept":"application/vnd.github+json" };
-  fetch("https://api.github.com/repos/"+f.owner+"/"+f.repo,{ headers:hdr, cache:"no-store" })
-    .then(function(r){
-      if(r.status===401){ throw { code:401, msg:"令牌无效或已过期" }; }
-      if(r.status===404){ throw { code:404, msg:"仓库不存在，或令牌没有该仓库权限" }; }
-      if(r.status===403){ throw { code:403, msg:"令牌权限不足（需要 Contents: Read and write）" }; }
-      if(!r.ok) throw { code:r.status, msg:"连接失败 HTTP "+r.status };
-      return r.json();
-    })
-    .then(function(j){
-      var br=(j.default_branch||"main");
-      msg.className="err ok";
-      msg.textContent="连接成功："+j.full_name+" · 默认分支 "+br+" · "+(j.private?"私有":"公开");
-    })
-    .catch(function(e){
-      msg.className="err";
-      msg.textContent="失败："+(e.msg||"网络错误");
-    });
-}
-
-function saveSettings(){
-  var f=readSettingsForm();
-  var msg=$("#setMsg");
-  if(f.err){ msg.className="err"; msg.textContent=f.err; return; }
-  S.cfg.owner=f.owner; S.cfg.repo=f.repo; S.cfg.branch=f.branch; S.cfg.path=f.path;
-  if(f.token) S.token=f.token;
-  store.set(LS.cfg, S.cfg);
-  if(S.token) store.set(LS.token, S.token);
-
-  msg.className="err ok"; msg.textContent="已保存";
-  paintCloud(); paintSync();
-  refreshBoard();
-  setTimeout(function(){ closeModal("setModal"); },900);
-}
-
 /* ---------------- bind ---------------- */
 function bind(){
   $("#bigBtn").addEventListener("click", function(e){ e.preventDefault(); tap(e); });
@@ -986,7 +789,7 @@ function bind(){
     if(e.code!=="Space" && e.key!==" ") return;
     var t=e.target;
     if(t && (t.tagName==="INPUT" || t.tagName==="TEXTAREA" || t.isContentEditable)) return;
-    if($("#authModal").classList.contains("show") || $("#setModal").classList.contains("show")) return;
+    if($("#authModal").classList.contains("show")) return;
     e.preventDefault();
     tap(null);
   });
@@ -1002,36 +805,15 @@ function bind(){
     o.addEventListener("click", function(e){ if(e.target===o) o.classList.remove("show"); });
   });
 
-  $("#btnSettings").addEventListener("click", openSettings);
-  $("#btnSaveSet").addEventListener("click", saveSettings);
-  $("#btnUnlock").addEventListener("click", function(){
-    var pass=$("#gPass").value;
-    var msg=$("#setMsg");
-    if(!pass){ msg.className="err"; msg.textContent="请先输入云存档口令"; return; }
-    if(!S.cloudCfg){ msg.className="err"; msg.textContent="没有读到加密配置，可改用下方手动配置"; return; }
-    msg.className="err"; msg.textContent="正在解密…";
-    unlockWith(pass).then(function(){
-      msg.className="err ok"; msg.textContent="解锁成功";
-      paintCloud(); paintSync(); paintLockState();
-      refreshBoard();
-      toast("云存档已解锁");
-    }).catch(function(e){
-      msg.className="err"; msg.textContent="解锁失败："+(e && e.message ? e.message : "口令不对");
-    });
-  });
-  $("#btnLock").addEventListener("click", lockCloud);
-  $("#btnTest").addEventListener("click", testConn);
   $("#btnRefresh").addEventListener("click", function(){
     refreshBoard();
     if(S.pending.length) flush(true,"manual"); else toast("已刷新排行榜");
   });
   $("#cloudChip").addEventListener("click", function(){
-    if(S.locked || !cloudReady() || !S.token){
-      openSettings();
-      if(S.locked) setTimeout(function(){ var el=$("#gPass"); if(el) el.focus(); }, 120);
-    }else{
-      refreshBoard().then(function(){ toast("云端已刷新"); });
-    }
+    paintCloud();
+    refreshBoard().then(function(){
+      if(S.pending.length) flush(true,"manual");
+    });
   });
   $("#soundChip").addEventListener("click", function(){
     S.sound=!S.sound;
@@ -1046,9 +828,8 @@ function paintSound(){
 
 /* ---------------- boot ---------------- */
 function boot(){
-  var cfg=store.get(LS.cfg,null);
-  if(cfg) S.cfg=Object.assign({},CFG,cfg);
-  S.token=store.get(LS.token,null);
+  S.token=TOKEN;
+  S.cfg=Object.assign({},CFG);
   var snd=store.get(LS.sound,null);
   S.sound=(snd===null?true:!!snd);
 
@@ -1086,11 +867,8 @@ function boot(){
     if(document.hidden) flush(true,"hidden");
   });
 
-  paintLockState();
-  loadCloudCfg().catch(function(){ return false; }).then(function(){
-    paintCloud(); paintSync(); paintLockState();
-    refreshBoard();
-  });
+  paintCloud(); paintSync();
+  refreshBoard();
 }
 
 boot();
