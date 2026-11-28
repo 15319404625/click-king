@@ -320,24 +320,42 @@ function toast(msg,bad){
   toastTimer=setTimeout(function(){ el.className="toast"+(bad?" warn":""); },2400);
 }
 
-/* ---------------- hash ---------------- */
-function hashPass(name,pass){
-  var src=String(name).trim().toLowerCase()+"|"+pass+"|ckk-salt-v1";
-  if(window.crypto && window.crypto.subtle && window.TextEncoder){
-    return window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(src)).then(function(buf){
-      return "s"+Array.prototype.map.call(new Uint8Array(buf),function(b){ return b.toString(16).padStart(2,"0"); }).join("");
-    }).catch(function(){ return weakHash(src); });
-  }
-  return Promise.resolve(weakHash(src));
+/* ---------------- crypto ---------------- */
+function cryptoReady(){
+  return !!(window.crypto && window.crypto.subtle && window.TextEncoder && window.TextDecoder);
 }
-function weakHash(src){
-  var h1=0x811c9dc5,h2=0x01000193,i,c;
-  for(i=0;i<src.length;i++){
-    c=src.charCodeAt(i);
-    h1=((h1^c)*16777619)>>>0;
-    h2=((h2+c*31)>>>0);
-  }
-  return "w"+h1.toString(16)+h2.toString(16)+"_"+src.length;
+function sha256Hex(str){
+  if(!cryptoReady()) return Promise.reject(new Error("当前环境不支持加密"));
+  return window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)).then(function(buf){
+    return Array.prototype.map.call(new Uint8Array(buf), function(b){ return b.toString(16).padStart(2,"0"); }).join("");
+  });
+}
+function randomBytes(n){
+  var a=new Uint8Array(n), i;
+  if(window.crypto && window.crypto.getRandomValues){ window.crypto.getRandomValues(a); return a; }
+  for(i=0;i<n;i++) a[i]=Math.floor(Math.random()*256);
+  return a;
+}
+function bytesToB64(u8){
+  var bin="", i;
+  for(i=0;i<u8.length;i++) bin+=String.fromCharCode(u8[i]);
+  return btoa(bin);
+}
+function b64ToBytes(b64){
+  var bin=atob(String(b64).replace(/[\r\n\s]/g,""));
+  var a=new Uint8Array(bin.length), i;
+  for(i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i);
+  return a;
+}
+function deriveUserKey(pass, salt){
+  return window.crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"])
+    .then(function(base){
+      return window.crypto.subtle.deriveKey({ name:"PBKDF2", salt:salt, iterations:310000, hash:"SHA-256" },
+        base, { name:"AES-GCM", length:256 }, false, ["encrypt","decrypt"]);
+    });
+}
+function nameTag(name){
+  return sha256Hex("ckk-name-tag-v1|"+String(name).trim().toLowerCase());
 }
 
 /* ---------------- base64 ---------------- */
@@ -585,40 +603,52 @@ function readUsers(){
   });
 }
 
-function registerCloud(name,hash){
+function registerCloud(name,pass){
+  var norm=String(name).trim();
   var uid="u"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-  var attempt=0;
-  function run(){
-    attempt++;
-    return readUsers().then(function(r){
-      var dup=r.doc.users.some(function(u){ return String(u.name).toLowerCase()===name.toLowerCase(); });
-      if(dup) throw { code:"dup" };
-      var u={ id:uid, name:name, hash:hash, created:Date.now() };
-      r.doc.users.push(u);
-      r.doc.version=1;
-      r.doc.updated=new Date().toISOString();
-      store.set(LS.users, r.doc.users);
-      return ghWritePath("data/users.json", r.doc, r.sha, "注册账号 "+name).then(function(){
-        return u;
-      },function(e){
-        if(e && e.status===409 && attempt<3) return run();
-        throw e;
-      });
+  var salt=randomBytes(16), iv=randomBytes(12);
+  return nameTag(norm).then(function(tag){
+    return deriveUserKey(pass,salt).then(function(key){
+      return window.crypto.subtle.encrypt({ name:"AES-GCM", iv:iv }, key,
+        new TextEncoder().encode(JSON.stringify({ id:uid, name:norm, created:Date.now() })));
+    }).then(function(ct){
+      var rec={ tag:tag, salt:bytesToB64(salt), iv:bytesToB64(iv), data:bytesToB64(new Uint8Array(ct)), created:Date.now() };
+      var attempt=0;
+      function run(){
+        attempt++;
+        return readUsers().then(function(r){
+          var dup=r.doc.users.some(function(u){ return u.tag===tag; });
+          if(dup) throw { code:"dup" };
+          r.doc.users.push(rec);
+          r.doc.version=2;
+          r.doc.updated=new Date().toISOString();
+          return ghWritePath("data/users.json", r.doc, r.sha, "注册账号").then(function(){
+            return { id:uid, name:norm };
+          },function(e){
+            if(e && e.status===409 && attempt<3) return run();
+            throw e;
+          });
+        });
+      }
+      return run();
     });
-  }
-  return run();
+  });
 }
 
-function loginCloud(name,hash){
-  return readUsers().then(function(r){
-    var found=null, i;
-    for(i=0;i<r.doc.users.length;i++){
-      if(String(r.doc.users[i].name).toLowerCase()===name.toLowerCase()){ found=r.doc.users[i]; break; }
-    }
-    if(!found) throw { code:"needreg" };
-    if(found.hash!==hash) throw { code:"badpass" };
-    store.set(LS.users, r.doc.users);
-    return { id:found.id, name:found.name };
+function loginCloud(name,pass){
+  return nameTag(name).then(function(tag){
+    return readUsers().then(function(r){
+      var rec=null, i;
+      for(i=0;i<r.doc.users.length;i++){ if(r.doc.users[i].tag===tag){ rec=r.doc.users[i]; break; } }
+      if(!rec) throw { code:"needreg" };
+      if(!rec.salt || !rec.iv || !rec.data) throw { code:"legacy" };
+      return deriveUserKey(pass, b64ToBytes(rec.salt)).then(function(key){
+        return window.crypto.subtle.decrypt({ name:"AES-GCM", iv:b64ToBytes(rec.iv) }, key, b64ToBytes(rec.data));
+      }).then(function(pt){
+        var obj=JSON.parse(new TextDecoder().decode(pt));
+        return { id:obj.id, name:obj.name };
+      },function(){ throw { code:"badpass" }; });
+    });
   });
 }
 
@@ -642,9 +672,14 @@ function submitAuth(){
     btn.textContent = authTab==="reg" ? "注册并登录" : "登录";
   }
 
-  hashPass(name,pass).then(function(h){
-    return authTab==="reg" ? registerCloud(name,h) : loginCloud(name,h);
-  }).then(function(u){
+  if(!cryptoReady()){
+    done();
+    errEl.textContent="当前环境不能加密，请用 https 打开本页面";
+    return;
+  }
+
+  var task = (authTab==="reg") ? registerCloud(name,pass) : loginCloud(name,pass);
+  task.then(function(u){
     done();
     var fresh = (authTab==="reg");
     doLogin(u);
@@ -655,6 +690,7 @@ function submitAuth(){
     if(e && e.code==="dup"){ errEl.textContent="这个账号名已被注册，直接登录"; return; }
     if(e && e.code==="needreg"){ errEl.textContent="云端账号库里没有这个账号，先注册"; return; }
     if(e && e.code==="badpass"){ errEl.textContent="密码不对"; return; }
+    if(e && e.code==="legacy"){ errEl.textContent="这个账号是旧格式，需要重新注册"; return; }
     errEl.textContent="云端账号库连接失败："+((e&&e.message)?e.message:"网络错误")+"，稍后重试";
   });
 }
