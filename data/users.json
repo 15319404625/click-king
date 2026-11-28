@@ -1,13 +1,5 @@
 {
   "version": 2,
   "updated": "2026-11-28T13:40:35.669Z",
-  "users": [
-    {
-      "tag": "d89a23faaf5e181517c9292d273bdfed4b87b9a189109e411da4954b243bf656",
-      "salt": "Pvt52AdbCdyODDZnjSXrJA==",
-      "iv": "oIMuqKCSe8JnsCnb",
-      "data": "dA9JiLTu8laat0Nl864QXXVXaZz5plO6B+VHGrQP0oH4O9UZyW6F1RFGnd97Impg7gA5j4meb+9PXo1EG2u5UCFgZQ1/acSDdG+sXWNz/pYXZQ==",
-      "created": 1795873235015
-    }
-  ]
+  "users": []
 }
