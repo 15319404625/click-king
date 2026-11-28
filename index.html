@@ -381,14 +381,17 @@ function paintCloud(){
   if(!cloudReady()){
     txt.textContent="本地模式";
     chip.title="未配置云端仓库：点“设置”连接 GitHub";
+  }else if(!S.token){
+    txt.textContent="只读榜单";
+    chip.title="未连接令牌：能看排行榜，但你的点击不会上传";
   }else if(S.cloud==="ready"){
     txt.textContent="云端已连接"; chip.classList.add("on");
-    chip.title="排行榜数据来自 "+S.cfg.owner+"/"+S.cfg.repo;
+    chip.title="存档仓库 "+S.cfg.owner+"/"+S.cfg.repo;
   }else if(S.cloud==="error"){
-    txt.textContent=S.token?"云端异常":"未连接令牌"; chip.classList.add("bad");
-    chip.title=S.token?"仓库或令牌读取失败":"已填仓库但未填令牌，点击不会上传";
+    txt.textContent="云端异常"; chip.classList.add("bad");
+    chip.title="仓库或令牌读写失败";
   }else{
-    txt.textContent=S.token?"等待同步":"未连接令牌";
+    txt.textContent="等待同步";
   }
 }
 
