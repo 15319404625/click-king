@@ -1,5 +1,13 @@
 {
   "version": 2,
-  "updated": "2026-11-28T14:00:00Z",
-  "users": []
+  "updated": "2026-11-28T14:03:07.885Z",
+  "users": [
+    {
+      "tag": "fc587eb75ac1195e3ec4b18540a81c940082b9b89bb762a7490c9d69d146b589",
+      "salt": "f+N7kUU/YHmE+EH0dfPkLg==",
+      "iv": "vPoe/tkF62RewIYI",
+      "data": "GYWMIT1t46hiC5RmzEX5SPotCdie9ISKq3TODbiMZ9tLVfw9appyQatwySIyvJ3kppmW0V6ligPoVeq+FEF2uw5k2Qc/cMn8l+XYeFSizA==",
+      "created": 1795874587242
+    }
+  ]
 }
