@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-28T13:41:57.103Z",
+  "updated": "2026-11-28T13:42:13.836Z",
   "players": [
     {
       "id": "umx0g8nxk17bah",
@@ -50,6 +50,20 @@
         }
       ],
       "updated": 1795873317103
+    },
+    {
+      "id": "umx0fe3lp5c0cv",
+      "name": "123",
+      "clicks": 54,
+      "bestCps": 5,
+      "log": [
+        {
+          "t0": 1795873331624,
+          "t1": 1795873332749,
+          "n": 7
+        }
+      ],
+      "updated": 1795873333836
     },
     {
       "id": "umx0gcxgvkmj8a",
