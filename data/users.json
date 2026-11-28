@@ -1,20 +1,5 @@
 {
   "version": 2,
-  "updated": "2026-11-28T13:54:48.139Z",
-  "users": [
-    {
-      "tag": "00778c34ccc493398245f71e3d3257b7faf25d40496feb4842baf43bb49c3eff",
-      "salt": "ZV8HORPEkjlAy7hq7bSGlA==",
-      "iv": "NWii1ZYpnyuwl3/t",
-      "data": "81BxLK1b5gXcetwtTgdgYe1hEx2cxw/a95kj+/9AgaOvUcLztdAPINGSyEx0VFR6XyJXs5cM/e8fiB27gA4/lvrAROKv/4/27DtVkQJXOtxObA==",
-      "created": 1795874032264
-    },
-    {
-      "tag": "f3792791e56ee112081a90e2c95704d1adffd2f2b4c8dd6082d2deaf1a0522a6",
-      "salt": "cW/bJJEnj42G51P7etrHIA==",
-      "iv": "OtE8jw5RTDMUJ9s1",
-      "data": "5b4GWikF3fup8ZEBZC73g/7Aw70mD/9b33RN1w8ee7xnoSj54ONrYQbIAwWmjoUgEXRnGgPZxxMyxMP61xO/I0F8x08AypEO+DDxg5CcEg==",
-      "created": 1795874087496
-    }
-  ]
+  "updated": "2026-11-28T13:55:00Z",
+  "users": []
 }
